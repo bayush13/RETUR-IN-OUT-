@@ -5,7 +5,8 @@ window.Meruya = (() => {
   const missing = x => ['', '-', 'N/A', 'BELUM DIISI', 'BELUM ADA'].includes(String(x??'').trim().toUpperCase());
   const zone = {timeZone:'Asia/Jakarta'};
   const day = date => new Intl.DateTimeFormat('sv-SE',zone).format(date);
-  let client, user;
+  let client, user, activeSite = null;
+  const siteMethods = new Set(['getSiteData','getArtikelData','getBinStatus','addRecord','addReturIn','addCustomerOrder','saveDatangBarang']);
   const pending = new Map();
   const $ = id => document.getElementById(id);
   function unwrap(result) {
@@ -27,7 +28,7 @@ window.Meruya = (() => {
   }
   async function masterLookup(method, args, table, column, code) {
     const response = await client.rpc(method, args);
-    if (response.error?.code === 'PGRST202') return lookup(table, column, code);
+    if (!activeSite && response.error?.code === 'PGRST202') return lookup(table, column, code);
     return unwrap(response);
   }
   function record(row) {
@@ -97,6 +98,8 @@ window.Meruya = (() => {
   }
   async function save(kind,payload){
     const {foto,video,...data}=payload;
+    const siteCode = String(data.kodeSite ?? data.site ?? '').trim();
+    if (activeSite && siteCode !== activeSite.kode_site) throw new Error('Kode Site berbeda dari sesi toko.');
     const files={foto,video};
     // Keep the same UUID on a retry with identical contents, including attachments.
     const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -106,16 +109,31 @@ window.Meruya = (() => {
     const retryKey='meruya:retry:'+signature;
     let request=pending.get(signature);
     try{request=request||sessionStorage.getItem(retryKey);}catch(e){}
+    const retrying = Boolean(request);
     if(!request)request=crypto.randomUUID();
     pending.set(signature,request);
     try{sessionStorage.setItem(retryKey,request);}catch(e){}
+    const complete = count => {
+      pending.delete(signature);
+      try{sessionStorage.removeItem(retryKey);}catch(e){}
+      return {success:true,rowsSaved:count,message:kind==='datangBarang'?'Penerimaan berhasil disimpan.':'Transaksi berhasil disimpan.'};
+    };
+    const savedReceipt = async () => unwrap(await client.rpc('meruya_hasil_kirim',{p_request:request,p_kode:siteCode}));
     const storage=client.storage.from(bucket),staged=[];
     try {
+      if(activeSite && retrying && (foto || video)){
+        const count=await savedReceipt();
+        if(count>0)return complete(count);
+      }
       for(const [name,file] of Object.entries(files)){
         if(!file)continue;
         const path=user+'/'+request+'/'+name;
         const {error}=await storage.upload(path,file,{contentType:file.type,upsert:false});
         if(error && !(Number(error.statusCode??error.status)===409||error.error==='Duplicate'||error.code==='Duplicate'||/already exists/i.test(error.message||''))){
+          if(activeSite && retrying) {
+            const count=await savedReceipt();
+            if(count>0)return complete(count);
+          }
           if(staged.length)await storage.remove(staged);
           throw error;
         }
@@ -127,9 +145,7 @@ window.Meruya = (() => {
         if(result.status>=400 && result.status<500 && staged.length)await storage.remove(staged);
         throw result.error;
       }
-      pending.delete(signature);
-      try{sessionStorage.removeItem(retryKey);}catch(e){}
-      return {success:true,rowsSaved:result.data,message:kind==='datangBarang'?'Penerimaan berhasil disimpan.':'Transaksi berhasil disimpan.'};
+      return complete(result.data);
     }catch(error){throw new Error(error.message||'Penyimpanan gagal. Coba kembali.');}
   }
   async function update(mode,data){
@@ -150,16 +166,71 @@ window.Meruya = (() => {
   };
   async function call(method,args){
     if(!user||!Object.hasOwn(methods,method))throw new Error('Sesi atau operasi tidak valid.');
+    if(activeSite&&!siteMethods.has(method))throw new Error('Menu ini khusus operator.');
     return methods[method](...(args||[]));
   }
   async function documentLink(path){
-    if(!user)throw new Error('Silakan masuk kembali.');
+    if(!user||activeSite)throw new Error('Lampiran riwayat khusus operator.');
     const result=unwrap(await client.storage.from(bucket).createSignedUrl(path,120));
     return result.signedUrl;
   }
   function message(value){$('accessMessage').textContent=value;}
+  function openSite(session,site){
+    activeSite=site;
+    user=session.user.id;
+    const fields={returKodeSite:'kode_site',inKodeSite:'kode_site',datangSite:'kode_site',returNamaSite:'nama_site',inNamaSite:'nama_site',datangNamaSite:'nama_site',returBranch:'branch',datangBranch:'branch',returRegional:'regional',datangRegional:'regional'};
+    for(const [id,key] of Object.entries(fields)){
+      const field=$(id);
+      field.readOnly=true;
+      field.defaultValue=field.value=String(site[key]??'');
+    }
+    window.meruyaPanel.setupSiteNavigation(site);
+    document.body.classList.remove('meruya-locked');
+    $('accessGate').hidden=true;
+  }
+  function chooseAccess(operator){
+    $('siteGate').hidden=operator;
+    $('signIn').hidden=!operator;
+    $('switchAccess').hidden=false;
+    $('switchAccess').textContent=operator?'Kembali ke Kode Site':'Login operator untuk dashboard dan riwayat';
+    $('switchAccess').setAttribute('aria-expanded',String(operator));
+    message('');
+  }
+  async function enterSite(event){
+    event.preventDefault();
+    const button=$('siteGate').querySelector('button');
+    const code=$('entrySite').value.trim();
+    if(!code)return;
+    button.disabled=true;
+    $('switchAccess').disabled=true;
+    message('Memeriksa Kode Site…');
+    try{
+      let {session}=unwrap(await client.auth.getSession());
+      if(!session?.user.is_anonymous){
+        const auth=unwrap(await client.auth.signInAnonymously());
+        session=auth.session;
+      }
+      const site=unwrap(await client.rpc('meruya_masuk_site',{p_kode:code}));
+      if(!site?.kode_site)throw new Error('Kode Site tidak ditemukan.');
+      openSite(session,site);
+      message('');
+    }catch(e){
+      message(/anonymous.*(disabled|not allowed)/i.test(e.message)
+        ? 'Input Kode Site belum diaktifkan. Pengelola dapat mengaktifkan Allow anonymous sign-ins di Supabase.'
+        : e.message);
+    }finally{button.disabled=false;$('switchAccess').disabled=false;}
+  }
   async function unlock(session){
     if(!session)return;
+    if(session.user.is_anonymous){
+      const code=unwrap(await client.rpc('meruya_kode_aktif'));
+      if(code){
+        const site=unwrap(await client.rpc('meruya_cari_site',{p_kode:code}));
+        if(site)openSite(session,site);
+        else unwrap(await client.rpc('meruya_keluar_site'));
+      }
+      return;
+    }
     if(!unwrap(await client.rpc('meruya_aktif')))throw new Error('Akun ini belum terdaftar di tabel meruya_operator. Hubungi pengelola toko.');
     user=session.user.id;document.body.classList.remove('meruya-locked');$('accessGate').hidden=true;
     window.loadDashboardData();
@@ -176,7 +247,11 @@ window.Meruya = (() => {
     const localKey='meruya:project:'+location.pathname;
     try {
       let config=fixed.url||fixed.publishableKey?fixed:JSON.parse(localStorage.getItem(localKey)||'null');
-      if(config){configure(checkConfig(config));$('connectProject').hidden=true;$('signIn').hidden=false;}
+      if(config){
+        configure(checkConfig(config));$('connectProject').hidden=true;chooseAccess(false);
+        $('switchAccess').onclick=()=>chooseAccess($('signIn').hidden);
+        $('siteGate').onsubmit=enterSite;
+      }
       else{$('connectProject').hidden=false;}
       $('changeProject').hidden=!!(fixed.url||fixed.publishableKey)||!config;
       $('changeProject').onclick=async()=>{if(client)await client.auth.signOut({scope:'local'});localStorage.removeItem(localKey);location.reload();};
@@ -196,8 +271,11 @@ window.Meruya = (() => {
   }
   async function logout(){
     if(!client)return;
-    try{unwrap(await client.auth.signOut({scope:'local'}));location.reload();}
+    try{
+      if(activeSite)unwrap(await client.rpc('meruya_keluar_site'));
+      unwrap(await client.auth.signOut({scope:'local'}));location.reload();
+    }
     catch(e){alert('Gagal keluar: '+e.message);}
   }
-  return {init,call,logout,documentLink};
+  return {init,call,logout,documentLink,get siteMode(){return activeSite!==null;}};
 })();

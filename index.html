@@ -2732,7 +2732,7 @@ body.meruya-locked>#meruyaDesk{display:none!important}
 .access-card h1{font-size:clamp(28px,4vw,37px);line-height:1.12;margin:18px 0 24px;letter-spacing:-.045em}
 .access-card h2{font-size:17px;margin:0 0 8px}.access-card form{display:grid;gap:7px}.access-card label{font-weight:600;margin-top:8px}.access-card input{width:100%;box-sizing:border-box;border:1px solid #cbb7bd;border-radius:11px;padding:11px 13px;background:white;font:inherit;color:inherit}
 .access-card button{border-radius:30px;padding:11px 17px;background:#782f4d;color:white;border:0;font:600 15px/1.4 system-ui,sans-serif;cursor:pointer;margin-top:12px}
-#changeProject{background:transparent;color:#763652;padding:3px 0;font-size:13px}
+#changeProject,.access-card .access-link{background:transparent;color:#763652;padding:3px 0;font-size:13px}
 #accessMessage:not(:empty){margin-top:12px;color:#82374f}
 </style>
 <script src="config.js"></script>
@@ -2750,11 +2750,19 @@ body.meruya-locked>#meruyaDesk{display:none!important}
       <label for="publicKey">Publishable key</label><input id="publicKey" placeholder="sb_publishable_…" required autocomplete="off" spellcheck="false">
       <button type="submit">Hubungkan di perangkat ini</button>
     </form>
+    <form id="siteGate" hidden>
+      <h2>Input toko</h2>
+      <label for="entrySite">Kode Site</label>
+      <input id="entrySite" type="text" autocomplete="off" placeholder="Masukkan Kode Site" required>
+      <button type="submit">Buka formulir toko</button>
+    </form>
+    <button id="switchAccess" class="access-link" type="button" aria-expanded="false" aria-controls="signIn" hidden>Login operator untuk dashboard dan riwayat</button>
     <form id="signIn" hidden>
       <h2>Masuk sebagai operator</h2>
       <label for="operatorEmail">Email</label><input id="operatorEmail" type="email" autocomplete="username" required>
       <label for="operatorPassword">Kata sandi</label><input id="operatorPassword" type="password" autocomplete="current-password" required>
       <button id="signInButton" type="submit">Masuk</button>
+      <a href="sandi.html" style="color:#763652;text-align:center;margin-top:8px">Buat atau atur ulang kata sandi</a>
     </form>
     <p id="accessMessage" role="status" aria-live="polite"></p>
     <button id="changeProject" type="button" hidden>Ganti proyek di perangkat ini</button>
@@ -3518,6 +3526,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 button[disabled]{cursor:default}
 svg{display:block;flex:none}
 [hidden]{display:none!important}
+.site-form-chooser{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:8px 0 16px;font-size:.9rem;font-weight:650;color:#543444}
+.site-form-chooser select{border:1px solid #d8c7c9;border-radius:12px;padding:.55rem .8rem;background:#fff9f4;color:inherit;font:inherit;max-width:100%}
 .stage{min-height:100svh;padding:clamp(12px,2.2vw,34px);background:
 radial-gradient(ellipse at 2% 4%,#675057 0%,transparent 33%),radial-gradient(ellipse at 78% 4%,#9f7064 1%,transparent 35%),radial-gradient(ellipse at 100% 24%,#f9e6d7 2%,transparent 41%),radial-gradient(ellipse at 28% 95%,#bb8e76 2%,transparent 38%),linear-gradient(130deg,#dac5b5 5%,#bd9a91 42%,#d5afb1 62%,#f2dfce 95%);background-attachment:fixed}
 .shell{display:grid;grid-template-columns:200px minmax(0,1fr);gap:13px;max-width:1620px;margin:auto;align-items:start}
@@ -3891,13 +3901,16 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     const rows=filtered();
     const operation=operations[state.page];
     const inOperation=Boolean(operation);
+    const siteMode=window.Meruya.siteMode;
+    const chooser=q('#siteFormChoice');
+    if(chooser)chooser.value=state.page;
     q('.top-right').hidden=state.page!=='dashboard';
     q('.top').classList.toggle('operation-heading',inOperation);
     q('.top .texture').toggleAttribute('hidden',!inOperation);
     q('#operationContent').name=operation?.panel||'inactive';
-    q('#operationSummary').name=state.page==='form-datang'?'dashboardDatangBarang':'inactive-summary';
+    q('#operationSummary').name=!siteMode&&state.page==='form-datang'?'dashboardDatangBarang':'inactive-summary';
     const historyButton=q('#operationHistory');
-    historyButton.hidden=operation?.category===undefined;
+    historyButton.hidden=siteMode||operation?.category===undefined;
     if(!historyButton.hidden)historyButton.dataset.category=String(operation.category);
     q('#operational').hidden=!inOperation;
     q('#view').hidden=inOperation;
@@ -3926,8 +3939,31 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     sheet.querySelector('.sheet-close').focus({preventScroll:true});
   }
 
+  const inputRoutes = formNav.filter(([key]) => operations[key]?.category !== undefined);
+  function setupSiteNavigation(site) {
+    const routes = new Set(inputRoutes.map(([key]) => key));
+    root.querySelectorAll('.nav').forEach(button => { button.hidden = !routes.has(button.dataset.go); });
+    root.querySelectorAll('.side-label').forEach(label => { if (label.textContent === 'Workspace') label.hidden = true; });
+    root.querySelectorAll('.account').forEach(account => {
+      account.querySelector('b').textContent = site.nama_site;
+      account.querySelector('small').textContent = 'Site ' + site.kode_site;
+    });
+    const chooser = document.createElement('label');
+    chooser.className = 'site-form-chooser';
+    chooser.textContent = 'Pilih formulir';
+    const select = document.createElement('select');
+    select.id = 'siteFormChoice';
+    for (const [key,,title] of inputRoutes) select.add(new Option(title,key));
+    select.addEventListener('change', () => go(select.value));
+    chooser.append(select);
+    q('#operational').before(chooser);
+    state.ready = true;
+    q('#view').replaceChildren();
+    go(inputRoutes[0][0]);
+  }
   function go(key,category='all'){
     menu(false);
+    if(window.Meruya.siteMode && !inputRoutes.some(([route])=>route===key)) return;
     const wasOperation=Boolean(operations[state.page]);
     const operation=operations[key];
     state.page=pages[key]?key:'dashboard';
@@ -3996,7 +4032,7 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
       if(state.page!==nextPage){state.page=nextPage;draw()}
     }
   }
-  window.meruyaPanel={load,go,syncIncomingMode,home:()=>go('dashboard'),error:()=>{state.error=true;draw()}};
+  window.meruyaPanel={load,go,setupSiteNavigation,syncIncomingMode,home:()=>go('dashboard'),error:()=>{state.error=true;draw()}};
   draw();
   host.dataset.ready='true';
   
@@ -6380,6 +6416,7 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
   }
 
   function loadDashboardData() {
+  if(window.Meruya.siteMode)return;
   runServer(
     "getDashboardData",
     undefined,
