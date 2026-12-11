@@ -7,7 +7,7 @@
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>2310 - Eiger Meruya · Operasional toko</title>
+  <title>Meruya · Operasional toko</title>
   <script async src="https://cdn.tailwindcss.com"></script>
   <script async id="meruyaChartLibrary" src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -2678,6 +2678,9 @@ input[name="inQty[]"] {
 #meruyaDesk .mf-form :is(.artikel-row,.artikel-row-in)>div:last-of-type {justify-self:end;align-self:end}
 #meruyaDesk .mf-form .sku-bin-status {grid-column:1/-1;display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;min-width:0;padding-top:8px;border-top:1px solid #e5d5d6;color:#533942;font-size:.86rem}
 #meruyaDesk .mf-form .sku-bin-values {display:inline-flex;flex-wrap:wrap;gap:6px;max-width:100%;overflow-wrap:anywhere}
+#meruyaDesk .mf-form .sku-bin-entry.bin-ok {color:#18523e;border-color:#add8c4;background:#eef8f4}
+#meruyaDesk .mf-form .sku-bin-entry.bin-kurang {color:#922a25;border-color:#e2b39f;background:#fff2eb}
+#meruyaDesk #hasilBinRetur:not(:empty) {padding:10px 12px;border:1px solid #c9dacf;border-radius:12px;margin-bottom:12px;font:500 .87rem/1.55 Inter,system-ui,sans-serif;background:#f2f8f3;color:#23523d;overflow-wrap:anywhere;max-height:175px;overflow:auto}
 #meruyaDesk .mf-form .sku-bin-entry {border-radius:8px;background:#fff9f4;border:1px solid #e5d5d6;padding:2px 8px}
 #meruyaDesk .mf-form :is(.artikel-row,.artikel-row-in) button {width:40px;padding:0!important;font-size:1rem!important}
 #meruyaDesk .mf-form .mf-total {display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #decbcc;padding:14px 0 0;margin-top:14px!important;color:#593b49;font-weight:600}
@@ -2790,9 +2793,18 @@ window.Meruya = (() => {
     if (!activeSite && response.error?.code === 'PGRST202') return lookup(table, column, code);
     return unwrap(response);
   }
+  function binLabel(row) {
+    if (Array.isArray(row.alokasi_bin) && row.alokasi_bin.length) {
+      return row.alokasi_bin.map(v=>[v.zone,v.bin+' × '+v.qty,v.status].filter(Boolean).join(' · ')).join(' / ');
+    }
+    return row.bin || (row.kode_site==='2310' && row.jenis==='retur' ? 'Belum tercatat' : '');
+  }
   function record(row) {
     const d=row.detail||{}, harga=Number(row.harga), qty=Number(row.qty), total=harga*qty;
-    return {...d,rowNumber:row.id,matchKey:String(row.revisi),kategori:row.jenis,jenis:row.jenis==='customer'?'CUSTOMER ORDER':row.jenis==='returIn'?'RETUR IN':row.jenis,
+    return {...d,bin:row.bin||'',rincianBin:binLabel(row),statusStok:row.status_stok||'',
+      bisaAlokasi:row.jenis==='retur' && row.kode_site==='2310' && row.status_stok===null &&
+        !row.alokasi_bin && !String(row.bin||'').trim() && missing(row.no_manifest),
+      rowNumber:row.id,matchKey:String(row.revisi),kategori:row.jenis,jenis:row.jenis==='customer'?'CUSTOMER ORDER':row.jenis==='returIn'?'RETUR IN':row.jenis,
       tanggal:row.tanggal,site:row.kode_site,kodeSite:row.kode_site,namaSite:row.nama_site,branch:row.branch,regional:row.regional,
       noSku:row.sku,skuName:row.nama_artikel,artikel:row.nama_artikel,harga,qty,totalQty:qty,totalHarga:total,totalPrice:total,value:total,
       noSto:row.no_sto||'-',inbound:row.inbound||'-',noInbound:row.inbound||'-',noManifest:row.no_manifest||'-',noTransaksi:row.no_transaksi||'-',
@@ -2855,6 +2867,30 @@ window.Meruya = (() => {
     summary.count=items.length;
     return {success:true,items,summary,count:items.length,period:mode==='order'?month:periodLabel,periodKey:month,periodLabel};
   }
+  // Tampilkan hanya hasil yang telah disimpan, bukan bin dari pratinjau.
+  let lastBinRequest;
+  async function showPostedBins(request) {
+    const box=document.getElementById('hasilBinRetur');
+    if (!box || !dashboardAllowed) return;
+    lastBinRequest=request;
+    box.textContent='Retur tersimpan. Memeriksa bin…';
+    try {
+      const rows=unwrap(await client.from('meruya_transaksi')
+        .select('baris,sku,bin,alokasi_bin,status_stok').eq('request_id',request).eq('jenis','retur').order('baris'));
+      if (lastBinRequest!==request) return;
+      if (!rows?.length || rows.some(r=>!r.bin||!r.status_stok)) throw Error();
+      const head=document.createElement('strong');
+      head.textContent='Retur tersimpan · '+rows.length+' baris';
+      box.replaceChildren(head);
+      for(const row of rows){
+        const line=document.createElement('div');
+        line.textContent='SKU '+row.sku+' · '+binLabel(row)+' · '+row.status_stok;
+        box.append(line);
+      }
+    }catch{
+      if(lastBinRequest===request)box.textContent='Retur tersimpan. Buka Riwayat untuk memeriksa bin. Jangan kirim ulang.';
+    }
+  }
   async function save(kind,payload){
     const {foto,video,...data}=payload;
     const siteCode = String(data.kodeSite ?? data.site ?? '').trim();
@@ -2878,6 +2914,7 @@ window.Meruya = (() => {
     pending.set(signature,request);
     try{sessionStorage.setItem(retryKey,request);}catch(e){}
     const complete = count => {
+      if(kind==='retur' && dashboardAllowed) void showPostedBins(request);
       pending.delete(signature);
       try{sessionStorage.removeItem(retryKey);}catch(e){}
       return {success:true,rowsSaved:count,message:kind==='datangBarang'?'Penerimaan berhasil disimpan.':'Transaksi berhasil disimpan.'};
@@ -2918,6 +2955,9 @@ window.Meruya = (() => {
   }
   const methods={
     getDashboardData:dashboard,
+    async alokasiLama(id,revisi) {
+      return unwrap(await client.rpc('meruya_alokasi_lama',{p_id:id,p_revisi:Number(revisi)}));
+    },
     async getSiteData(code){const r=await masterLookup('meruya_cari_site',{p_kode:code},'master_site','kode_site',code);return r?{success:true,namaSite:r.nama_site,branch:r.branch,regional:r.regional}:{success:false,message:'Site tidak ditemukan.'};},
     async getArtikelData(code){const r=await masterLookup('meruya_cari_artikel',{p_sku:code},'master_artikel','sku',code);return r?{success:true,sku:r.sku,skuName:r.nama_artikel,harga:Number(r.harga)}:{success:false,message:'SKU belum ada di master artikel.'};},
     async getBinStatus(code) {
@@ -3007,6 +3047,8 @@ window.Meruya = (() => {
     }else{
       fixedFields(site,{inKodeSite:'kode_site',inNamaSite:'nama_site',datangSite:'kode_site',datangNamaSite:'nama_site',datangBranch:'branch',datangRegional:'regional'});
     }
+    if(!dashboardAllowed) document.querySelectorAll('#artikelListContainer .sku-bin-status').forEach(node=>node.remove());
+    else $('petunjukDokumen').textContent='Simpan tanpa nomor untuk mengalokasikan stok. STO memindahkan stok ke In Process. Manifest mengurangi Total Qty. Lengkapi nomor kapan saja selama bulan berjalan.';
     $('accessGate').hidden=true;
     document.body.classList.remove('meruya-locked');
     window.meruyaPanel.setupSiteNavigation(site,dashboardAllowed);
@@ -3164,6 +3206,7 @@ window.Meruya = (() => {
                 </div>
               </div>
 
+              <div id="hasilBinRetur" role="status" aria-live="polite"></div>
               <div id="artikelListContainer" class="space-y-3"></div>
 
               <div class="mf-total">
@@ -3182,7 +3225,7 @@ window.Meruya = (() => {
                 <label for="returNoManifest" class="block text-xs font-bold text-slate-700 uppercase mb-2">No. Manifest</label>
                 <input type="text" id="returNoManifest" maxlength="100" placeholder="Masukkan No. Manifest (opsional)" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-300 text-xs font-semibold bg-white">
               </div>
-              <p class="md:col-span-2 text-[10px] text-slate-500">Isi langsung saat input Retur / EA. Jika belum tersedia, biarkan kosong dan lengkapi nanti melalui menu Input No. STO &amp; Manifest.</p>
+              <p id="petunjukDokumen" class="md:col-span-2 text-[10px] text-slate-500">Isi langsung saat input Retur / EA. Jika belum tersedia, biarkan kosong dan lengkapi nanti melalui menu Input No. STO &amp; Manifest.</p>
             </div>
 
             <!-- BARIS 3: KEBUTUHAN, KETERANGAN, REQ BY NAME, EKSPEDISI -->
@@ -3514,7 +3557,7 @@ window.Meruya = (() => {
         </div>
 
         <div class="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs leading-6 text-blue-800">
-          Sistem menampilkan semua transaksi <b>Retur / EA</b> pada bulan berjalan yang No. STO atau No. Manifest-nya masih kosong/tanda strip. Isi langsung pada tabel, pilih baris yang akan diperbarui, lalu simpan.
+          Isi STO, centang barisnya, lalu simpan. Manifest boleh menyusul. Untuk retur lama 2310, pilih <b>Alokasikan stok</b> hanya jika stoknya belum pernah dipotong. Nomor yang sudah tersimpan tidak akan ditimpa.
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 md:p-5">
@@ -4167,6 +4210,7 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     return '<section class="glass panel">'+title('Komposisi aktivitas','Proporsi dari total kuantitas')+'<div class="donut" aria-hidden="true" style="background:'+(total?'conic-gradient('+stops+')':'#e2ccd0')+'"></div>'+cats.map((c,i)=>'<div class="dayrow">'+dot(c.color)+c.title+'<b>'+count.format(total?Math.round(values[i]/total*100):0)+'%</b></div>').join('')+'</section>';
   }
   const historyColumns = [[["No", "number"], ["TANGGAL", "tanggal"], ["KODE SITE", "kodeSite"], ["SITE NAME", "namaSite"], ["BRANCH", "branch"], ["REGIONAL", "regional"], ["NO. STO", "noSto"], ["NO SKU", "noSku"], ["Article Description", "skuName"], ["QTY", "qty"], ["TOTAL HARGA", "totalPrice"], ["NO. MANIFEST", "noManifest"], ["KEBUTUHAN", "kebutuhan"], ["KETERANGAN", "keterangan"], ["REQ BY NAME", "reqByName"], ["EKSPEDISI", "ekspedisi"]], [["No", "number"], ["Tanggal", "tanggal"], ["Site/Toko", "namaSite"], ["No STO", "noSto"], ["Inbound", "inbound"], ["SKU", "noSku"], ["Artikel", "skuName"], ["Qty", "qty"], ["Harga Produk", "value"], ["Keperluan", "keperluan"], ["PIC", "pic"]], [["No", "number"], ["Tanggal", "tanggal"], ["Customer", "namaCust"], ["No HP / Cust", "noCust"], ["Site/Toko", "namaSite"], ["SKU", "noSku"], ["Artikel", "skuName"], ["Qty", "qty"], ["Harga Satuan", "harga"], ["Total Harga", "totalHarga"], ["PIC", "pic"], ["Status", "status"], ["No. Transaksi", "noTransaksi"]], [["No", "number"], ["Tanggal", "tanggal"], ["Kode site", "kodeSite"], ["Site / toko", "namaSite"], ["No. STO", "noSto"], ["No. DN", "noDn"], ["Inbound", "noInbound"], ["Total qty", "qty"], ["Kondisi koli", "kondisiKoli"], ["Kesesuaian", "kesesuaian"], ["Putaway", "putaway"], ["Ekspedisi", "ekspedisi"], ["PIC", "yangBertugas"], ["Keterangan", "keterangan"]]];
+  historyColumns[0].splice(9,0,['Zona · Bin × Qty · Bin Status','rincianBin'],['Tahap stok','statusStok']);
   historyColumns[3].push(['Foto','foto'],['Video','video']);
   const historyInputs = [
     ['text','Kata kunci','search'],['from','Dari tanggal','date'],['to','Sampai tanggal','date'],
@@ -5264,7 +5308,8 @@ function renderDashboardReturIn(records) {
       </div>
     `;
 
-    row.insertAdjacentHTML("beforeend", binStatusMarkup);
+    if(!byId('returKodeSite')?.value || byId('returKodeSite').value==='2310')
+      row.insertAdjacentHTML("beforeend", binStatusMarkup);
     container.appendChild(row);
   }
 
@@ -5279,21 +5324,53 @@ function renderDashboardReturIn(records) {
 
     const row = btn.closest(".artikel-row");
     if (row) row.remove();
+    refreshBinPlans();
     updateGrandTotal();
   }
 
-  function renderBins(target, bins) {
-    if (!bins.length) {
-      target.textContent = 'SKU belum tercatat di INVENTORY';
-      return;
+  // Simulasi per SKU mengikuti urutan baris formulir. Server menghitung ulang
+  // dari stok terkunci saat simpan, termasuk bila dua orang input bersamaan.
+  const binData = new WeakMap();
+  function refreshBinPlans() {
+    const pools = new Map();
+    const rows = [...document.querySelectorAll('#artikelListContainer .artikel-row')];
+    const key = row => (row.querySelector('[name="sku[]"]')?.value || '').trim().replace(/^0+(?=\d)/,'');
+    for (const row of rows) {
+      const data=binData.get(row);
+      if(data && !pools.has(key(row))) pools.set(key(row),data.map(b=>({...b,left:Number(b.available)})));
     }
-    const entries = bins.map(({bin, status}) => {
-      const entry = document.createElement('span');
-      entry.className = 'sku-bin-entry';
-      entry.textContent = [bin, status || 'Status belum diisi'].filter(Boolean).join(' · ');
-      return entry;
-    });
-    target.replaceChildren(...entries);
+    for (const row of rows) {
+      const target=row.querySelector('.sku-bin-values'), pool=pools.get(key(row));
+      if(!target || !pool) continue;
+      const loaded=binData.has(row);
+      if (loaded) target.replaceChildren();
+      const label=(msg,style='')=>{
+        if(!loaded)return;
+        const entry=document.createElement('span');
+        entry.className='sku-bin-entry '+style;
+        entry.textContent=msg;target.append(entry);
+      };
+      if(pool.some(b=>!Number.isFinite(b.left))){
+        label('Pasang pembaruan SQL stok 2310 terlebih dahulu.','bin-kurang');continue;
+      }
+      const total=pool.reduce((sum,b)=>sum+b.left,0);
+      if(!total){label('Tidak ada stok tersedia di bin Warehouse atau Area.','bin-kurang');continue;}
+      const qty=Number(row.querySelector('[name="qty[]"]')?.value);
+      if(!Number.isSafeInteger(qty)||qty<=0){label('Isi jumlah pcs yang valid.','bin-kurang');continue;}
+      label('Tersedia '+total+' pcs');
+      let remaining=qty;
+      const priority=b=>Number((total>1)===(b.zone==='WAREHOUSE'));
+      const sorted=pool.slice().sort((a,b)=>priority(b)-priority(a)||b.left-a.left||
+        (a.bin<b.bin?-1:a.bin>b.bin?1:0));
+      for(const bin of sorted) {
+        if(!remaining) break;
+        if(bin.left<=0) continue;
+        const take=Math.min(bin.left,remaining);
+        label([bin.zone,bin.bin+' × '+take,bin.status||'Status belum diisi'].join(' · '),'bin-ok');
+        bin.left-=take;remaining-=take;
+      }
+      if(remaining)label('Kurang '+remaining+' pcs. Periksa qty.','bin-kurang');
+    }
   }
 
   function lookupArticleRow(input) {
@@ -5311,6 +5388,7 @@ function renderDashboardReturIn(records) {
     name.value = '';
     name.placeholder = sku ? 'Mencari artikel…' : 'Otomatis terisi…';
     price.value = '0';
+    binData.delete(row);
     if (bins) bins.textContent = sku ? 'Mencari bin…' : 'Masukkan SKU';
     refreshTotal();
     if (!sku) return;
@@ -5331,9 +5409,11 @@ function renderDashboardReturIn(records) {
       }, error => {
         if (isCurrent()) name.placeholder = error.message || 'Artikel gagal dimuat';
       });
-      if (!bins) return;
+      if (!bins || window.Meruya.siteMode) return;
       runServer('getBinStatus', [sku], result => {
-        if (isCurrent()) renderBins(bins, result);
+        if(!isCurrent())return;
+        binData.set(row,Array.isArray(result)?result:[]);
+        refreshBinPlans();
       }, () => {
         if (isCurrent()) bins.textContent = 'Bin Status gagal dimuat. Periksa koneksi atau akses INVENTORY.';
       });
@@ -5354,6 +5434,7 @@ function renderDashboardReturIn(records) {
 
     const subtotalElem = row.querySelector('[name="subtotalFormatted[]"]');
     if (subtotalElem) subtotalElem.value = formatRupiah(subtotal);
+    refreshBinPlans();
 
     updateGrandTotal();
   }
@@ -5750,6 +5831,13 @@ function renderDashboardReturIn(records) {
     e.preventDefault();
 
     const btn = byId("btnSubmitRetur");
+    if (btn?.disabled) return;
+    if (byId('returKodeSite')?.value==='2310' && isStoInboundClientMissing(byId('returNoSto')?.value)
+        && !isStoInboundClientMissing(byId('returNoManifest')?.value)) {
+      alert('Isi No. STO sebelum No. Manifest.');
+      byId('returNoSto')?.focus();
+      return;
+    }
     if (btn) {
       btn.disabled = true;
       btn.innerText = "MENYIMPAN...";
@@ -6259,6 +6347,24 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
     set('returOutManifestMissingCount', (Number(summary.missingManifestCount) || 0).toLocaleString('id-ID'));
   }
 
+  async function alokasiReturLama(index,button) {
+    const item=returOutStoManifestRecords[index];
+    if(!item?.bisaAlokasi || button.disabled) return;
+    const stage=item.missingSto?'Allocated':'In Process';
+    const daftar=byId('returOutStoManifestTableBody');
+    if(daftar?.querySelector('input[type="checkbox"]:checked') ||
+      [...(daftar?.querySelectorAll('input[type="text"]')||[])].some(el=>el.value!==el.defaultValue)){
+      alert('Selesaikan atau batalkan perubahan nomor sebelum mengalokasikan retur lama.');return;
+    }
+    if(!confirm('Retur lama #'+item.rowNumber+' · SKU '+item.noSku+' · '+item.qty+' pcs.\n\nStok Available 2310 akan berkurang dan masuk '+stage+' sesuai bin yang tersedia sekarang. Lanjutkan hanya jika belum pernah dipotong atau dialokasikan.'))return;
+    button.disabled=true;
+    try{
+      const bin=await window.Meruya.call('alokasiLama',[item.rowNumber,item.matchKey]);
+      showSuccessNotification('Alokasi tersimpan di bin '+bin);
+      loadReturOutStoManifestList();loadDashboardData();
+    }catch(error){alert(error.message||'Periksa ulang riwayat dan stok.');button.disabled=false;}
+  }
+
   function renderReturOutStoManifestRows(items) {
     const tbody = byId('returOutStoManifestTableBody');
     const selectAll = byId('returOutStoManifestSelectAll');
@@ -6274,7 +6380,7 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
       const missManifest = !!item.missingManifest;
       const status = missSto && missManifest ? 'STO & MANIFEST KOSONG' : missSto ? 'STO KOSONG' : 'MANIFEST KOSONG';
       const badgeClass = missSto && missManifest ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700';
-      const searchText = [item.tanggal,item.kodeSite,item.namaSite,item.branch,item.noSku,item.skuName,item.kebutuhan,item.keterangan,item.reqByName].join(' ').toLowerCase();
+      const searchText = [item.tanggal,item.kodeSite,item.namaSite,item.branch,item.noSku,item.skuName,item.kebutuhan,item.keterangan,item.reqByName,item.rincianBin,item.statusStok].join(' ').toLowerCase();
       const stoVal = item.missingSto ? '' : (item.noSto || '');
       const manifestVal = item.missingManifest ? '' : (item.noManifest || '');
       return `<tr class="hover:bg-orange-50/50 returout-sto-manifest-row" data-index="${index}" data-search="${safeText(searchText)}">
@@ -6285,7 +6391,10 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
         <td style="white-space:normal;min-width:200px;max-width:280px;">${safeText(item.namaSite || '-')}</td>
         <td>${safeText(item.branch || '-')}</td>
         <td>${safeText(item.noSku || '-')}</td>
-        <td style="white-space:normal;min-width:230px;max-width:340px;">${safeText(item.skuName || '-')}</td>
+        <td style="white-space:normal;min-width:230px;max-width:340px;">${safeText(item.skuName || '-')}
+          ${item.kodeSite==='2310'?'<div style="color:#70304c;font-weight:600;margin-top:5px">'+safeText([item.rincianBin,item.statusStok||'Stok belum dikelola'].filter(Boolean).join(' · '))+'</div>':''}
+          ${item.bisaAlokasi?`<button type="button" style="padding:5px 9px;margin-top:6px;background:#79324d;color:white;border-radius:9px" onclick="alokasiReturLama(${index},this)">Alokasikan stok</button>`:''}
+        </td>
         <td class="num">${safeText(item.qty || 0)}</td>
         <td class="money">${safeText(formatRupiah(item.totalPrice || 0))}</td>
         <td><input type="text" maxlength="100" class="returout-sto-input w-36 max-w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-orange-200 ${missSto ? 'bg-white' : 'bg-slate-100 text-slate-500'}" data-index="${index}" value="${safeText(stoVal)}" placeholder="No. STO" ${missSto ? '' : 'readonly'} aria-label="No. STO baris ${index + 1}"></td>
@@ -6349,11 +6458,18 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
       alert('Ada data yang tidak valid. Muat ulang daftar lalu pilih kembali.');
       return;
     }
-    const incomplete = selectedRows.find(x => (x.missingSto && (!x.noSto || x.noSto === '-')) || (x.missingManifest && (!x.noManifest || x.noManifest === '-')));
-    if (incomplete) {
-      alert('Lengkapi kolom yang masih kosong untuk SKU ' + (incomplete.noSku || '-') + ' — ' + (incomplete.skuName || '-') + '.');
-      return;
+    for (const x of selectedRows) {
+      const sto = !isStoInboundClientMissing(x.noSto);
+      const manifest = !isStoInboundClientMissing(x.noManifest);
+      if (!sto && manifest && x.missingSto) {
+        alert('Isi No. STO lebih dulu untuk SKU '+x.noSku+'.');return;
+      }
+      if (!(x.missingSto && sto) && !(x.missingManifest && manifest)) {
+        alert('Isi nomor yang masih kosong untuk SKU '+x.noSku+'. STO bisa disimpan lebih dulu.');return;
+      }
     }
+    if(checks.some(cb=>returOutStoManifestRecords[Number(cb.dataset.index)]?.bisaAlokasi) &&
+       !confirm('Ada retur lama dengan bin kosong. Menyimpan nomor saja tidak mengubah stok lama. Jika perlu alokasi, batalkan dan gunakan Alokasikan stok terlebih dahulu. Simpan nomor saja?')) return;
     if (!confirm('Simpan No. STO dan/atau No. Manifest untuk ' + selectedRows.length + ' baris terpilih? Data yang sudah terisi tidak akan ditimpa.')) return;
     const btn = byId('btnSaveReturOutStoManifest');
     if (btn) { btn.disabled = true; btn.innerText = 'MENYIMPAN...'; }
@@ -7085,7 +7201,7 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
         <td class="p-3">${safeText(r.regional)}</td>
         <td class="p-3 font-mono">${safeText(r.noSto)}</td>
         <td class="p-3 font-mono">${safeText(r.noSku)}</td>
-        <td class="p-3">${safeText(r.skuName)}</td>
+        <td class="p-3">${safeText(r.skuName)}<br><small>${safeText([r.rincianBin,r.statusStok].filter(Boolean).join(' · '))}</small></td>
         <td class="p-3 text-center font-bold">${Number(r.qty) || 0}</td>
         <td class="p-3 text-right font-bold text-emerald-600">${formatRupiah(r.totalPrice)}</td>
         <td class="p-3 text-center">${safeText(r.noManifest)}</td>
@@ -7302,7 +7418,7 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
         <td>${safeText(r.regional)}</td>
         <td class="font-mono">${safeText(r.noSto)}</td>
         <td class="font-mono">${safeText(r.noSku)}</td>
-        <td>${safeText(r.skuName)}</td>
+        <td>${safeText(r.skuName)}<br><small>${safeText([r.rincianBin,r.statusStok].filter(Boolean).join(' · '))}</small></td>
         <td class="num">${Number(r.qty)||0}</td>
         <td class="money">${formatRupiah(r.totalPrice)}</td>
         <td>${safeText(r.noManifest)}</td>
