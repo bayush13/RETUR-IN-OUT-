@@ -196,6 +196,23 @@ window.Meruya = (() => {
     $('switchAccess').setAttribute('aria-expanded',String(operator));
     message('');
   }
+  function openOperatorLogin(){
+    chooseAccess(true);
+    $('switchAccess').textContent=activeSite?'Kembali ke formulir toko':'Kembali ke Kode Site';
+    document.body.classList.add('meruya-locked');
+    $('accessGate').hidden=false;
+    $('operatorEmail').focus();
+  }
+  function switchAccess(){
+    if(activeSite && !$('signIn').hidden){
+      $('operatorPassword').value='';
+      $('accessGate').hidden=true;
+      document.body.classList.remove('meruya-locked');
+      window.meruyaPanel.focusNavigation();
+      return;
+    }
+    chooseAccess($('signIn').hidden);
+  }
   async function enterSite(event){
     event.preventDefault();
     const button=$('siteGate').querySelector('button');
@@ -248,8 +265,9 @@ window.Meruya = (() => {
     try {
       let config=fixed.url||fixed.publishableKey?fixed:JSON.parse(localStorage.getItem(localKey)||'null');
       if(config){
-        configure(checkConfig(config));$('connectProject').hidden=true;chooseAccess(false);
-        $('switchAccess').onclick=()=>chooseAccess($('signIn').hidden);
+        configure(checkConfig(config));$('connectProject').hidden=true;
+        chooseAccess(new URLSearchParams(location.search).get('akses')==='dashboard');
+        $('switchAccess').onclick=switchAccess;
         $('siteGate').onsubmit=enterSite;
       }
       else{$('connectProject').hidden=false;}
@@ -262,11 +280,18 @@ window.Meruya = (() => {
       };
       $('signIn').onsubmit=async event=>{
         event.preventDefault();const button=$('signInButton');button.disabled=true;message('Memeriksa akun…');
-        try{const auth=unwrap(await client.auth.signInWithPassword({email:$('operatorEmail').value.trim(),password:$('operatorPassword').value}));$('operatorPassword').value='';await unlock(auth.session);message('');}
+        try{const auth=unwrap(await client.auth.signInWithPassword({email:$('operatorEmail').value.trim(),password:$('operatorPassword').value}));$('operatorPassword').value='';
+          // A new account ends the site session. The auth listener reloads the operator workspace.
+          if(!activeSite) await unlock(auth.session);
+          message('');}
         catch(e){message(e.message==='Invalid login credentials'?'Email atau kata sandi salah.':e.message);}
         finally{button.disabled=false;}
       };
-      if(client){const auth=unwrap(await client.auth.getSession());await unlock(auth.session);}
+      if(client){
+        const {session}=unwrap(await client.auth.getSession());
+        if(session && !session.user.is_anonymous) chooseAccess(true);
+        if(!session?.user.is_anonymous || $('signIn').hidden) await unlock(session);
+      }
     }catch(e){message(e.message);}
   }
   async function logout(){
@@ -277,5 +302,5 @@ window.Meruya = (() => {
     }
     catch(e){alert('Gagal keluar: '+e.message);}
   }
-  return {init,call,logout,documentLink,get siteMode(){return activeSite!==null;}};
+  return {init,call,logout,documentLink,openOperatorLogin,get siteMode(){return activeSite!==null;}};
 })();
