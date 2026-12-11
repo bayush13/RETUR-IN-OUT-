@@ -2633,17 +2633,34 @@ input[name="inQty[]"] {
 #meruyaDesk {
   --mf-ink:#382630;--mf-berry:#762746;--mf-muted:#735a63;
 }
-#meruyaDesk .mf-form {display:grid;gap:13px;margin:0!important;color:var(--mf-ink);font-family:inherit}
+#meruyaDesk .mf-form {
+  display:grid; gap:0; margin:0!important; min-width:0; box-sizing:border-box;
+  padding:clamp(12px,1.8vw,22px); border:1px solid #eedfde; border-radius:18px;
+  background:#fff9f5; color:var(--mf-ink); font-family:inherit; box-shadow:0 4px 18px #68424d12;
+}
 #meruyaDesk [hidden]{display:none!important}
-#meruyaDesk .mf-form .mf-section {box-sizing:border-box;margin:0!important;min-width:0;padding:clamp(16px,2.6vw,26px)!important;border:1px solid #fffcf8!important;border-radius:20px!important;background:#fff9f3f5!important;box-shadow:0 5px 22px #68424d12!important}
-#meruyaDesk .mf-form .mf-fields,.mf-form .mf-doc-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;min-width:0}
-#meruyaDesk .mf-form .mf-section-title {grid-column:1/-1;margin:0!important;color:#492b39!important;letter-spacing:-.035em!important;text-transform:none!important;font:650 clamp(1.08rem,2vw,1.35rem)/1.25 Inter,system-ui,sans-serif!important}
+#meruyaDesk .mf-form .mf-section {
+  box-sizing:border-box; min-width:0; margin:0!important; padding:13px 0!important;
+  border:0; background:transparent;
+}
+#meruyaDesk .mf-form .mf-section:first-child {padding-top:0!important}
+#meruyaDesk .mf-form .mf-section + .mf-section {border-top:1px solid #e8dada}
+#meruyaDesk .mf-form :is(#artikelListContainer,#containerArtikelReturIn) {
+  border:1px solid #e5d5d6; border-radius:10px; overflow:hidden;
+}
+#meruyaDesk .mf-form :is(#artikelListContainer,#containerArtikelReturIn) > :is(.artikel-row,.artikel-row-in) {
+  margin:0!important; padding:10px!important; border:0!important; border-radius:0!important;
+}
+#meruyaDesk .mf-form :is(#artikelListContainer,#containerArtikelReturIn) > div + div {border-top:1px solid #ddcdd0!important}
+
+#meruyaDesk .mf-form .mf-fields,.mf-form .mf-doc-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;min-width:0}
+#meruyaDesk .mf-form .mf-section-title {grid-column:1/-1;margin:0!important;color:#492b39!important;letter-spacing:-.035em!important;text-transform:none!important;font:650 clamp(.98rem,1.5vw,1.12rem)/1.25 Inter,system-ui,sans-serif!important}
 #meruyaDesk .mf-form .mf-fields>:not(.mf-section-title),.mf-form .mf-doc-fields>* {min-width:0}
 #meruyaDesk .mf-form .mf-fields>p {grid-column:1/-1}
-#meruyaDesk .mf-form label {display:block;margin:0 0 6px!important;font:600 .84rem/1.35 Inter,system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:#513c45!important}
+#meruyaDesk .mf-form label {display:block;margin:0 0 4px!important;font:600 .84rem/1.35 Inter,system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:#513c45!important}
 #meruyaDesk .mf-form :is(input:not([type=hidden]):not([type=file]),select,textarea) {
-  box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-height:45px;
-  padding:10px 12px!important;color:var(--mf-ink)!important;background:#fffefd!important;
+  box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-height:40px;
+  padding:7px 10px!important;color:var(--mf-ink)!important;background:#fffefd!important;
   border:1px solid #cbb8bd!important;border-radius:11px!important;
   box-shadow:0 1px 2px #51273905!important;font:450 1rem/1.38 Inter,system-ui,sans-serif!important;
 }
@@ -2680,17 +2697,18 @@ input[name="inQty[]"] {
 }
 @media(max-width:680px){
   #meruyaDesk .mf-layout {padding:9px!important}
-  #meruyaDesk .mf-form .mf-fields {gap:13px 10px}
+  #meruyaDesk .mf-form .mf-fields {gap:9px 10px}
   #meruyaDesk .mf-form :is(.artikel-row,.artikel-row-in) {grid-template-columns:repeat(2,minmax(0,1fr))!important;padding:12px!important}
   #meruyaDesk .mf-form :is(.artikel-row,.artikel-row-in)>div:last-of-type {grid-column:1/-1!important}
   #meruyaDesk .mf-form .mf-doc-fields {grid-template-columns:minmax(0,1fr)}
   #meruyaDesk .mf-form .mf-actions button {width:100%}
 }
 @media(max-width:470px){
-  #meruyaDesk .mf-form .mf-fields {grid-template-columns:minmax(0,1fr)}
+  #meruyaDesk .mf-form .mf-fields > div:has(#datangNamaSite,#inNamaSite,#returNamaSite) {grid-column:1/-1}
   #meruyaDesk .mf-form .mf-toolbar {align-items:flex-start}
 }
-@media(max-width:330px){
+@media(max-width:350px){
+  #meruyaDesk .mf-form .mf-fields {grid-template-columns:minmax(0,1fr)}
   #meruyaDesk .mf-form :is(.artikel-row,.artikel-row-in) {grid-template-columns:minmax(0,1fr)!important}
 }
 .mf-section-title::before{content:"";display:inline-block;vertical-align:.03em;width:4px;height:.76em;border-radius:4px;background:#b77588;margin-right:9px}
@@ -2704,7 +2722,6 @@ input[name="inQty[]"] {
 
 /* Operational content inherits the same palette and rhythm as the dashboard. */
 #meruyaDesk>[slot] {box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin:0;font-family:Inter,system-ui,sans-serif;color:var(--mf-ink)}
-#meruyaDesk>.mf-form .mf-section {background:linear-gradient(120deg,#fffaf4f5,#faeee9e8)!important;border:1px solid #fff9ee!important;box-shadow:0 8px 30px -18px #42232b60!important}
 #meruyaDesk>.mf-form .mf-section-title {display:flex;align-items:center;gap:10px}
 #meruyaDesk>.mf-form .mf-section-title::before {margin:0;width:5px;height:1em;background:#9c4f6b}
 #meruyaDesk>.mf-form .mf-actions {margin-top:4px!important}
@@ -2737,7 +2754,7 @@ body.meruya-locked>#meruyaDesk{display:none!important}
 </style>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="meruya.js"></script>
+<script src="meruya.js?v=10"></script>
 </head>
 <body class="app-body meruya-locked" data-desk="on">
 <main id="accessGate">
@@ -2951,7 +2968,7 @@ body.meruya-locked>#meruyaDesk{display:none!important}
 <form id="formDatangBarang" onsubmit="handleDatangBarangSubmit(event)" class="mf-form" slot="formDatangBarang">
     <!-- DATA UTAMA -->
     <div class="mf-section mf-fields">
-      <h2 class="mf-section-title">Site dan dokumen</h2><div>
+      <h2 class="mf-section-title">Data penerimaan</h2><div>
         <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="datangTanggal">Tanggal</label>
         <input type="date" id="datangTanggal" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 text-xs font-semibold bg-white">
       </div>
@@ -2983,11 +3000,8 @@ body.meruya-locked>#meruyaDesk{display:none!important}
         <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="datangInbound">No. Inbound</label>
         <input type="text" id="datangInbound" placeholder="Nomor Inbound" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 text-xs font-semibold bg-white">
       </div>
-    </div>
 
-    <!-- DETAIL PENERIMAAN -->
-    <div class="mf-section mf-fields">
-      <h2 class="mf-section-title">Detail penerimaan</h2><div>
+      <div>
         <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="datangKondisiKoli">Kondisi Koli</label>
         <select id="datangKondisiKoli" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 text-xs font-semibold bg-white">
           <option value="NORMAL">NORMAL</option>
@@ -3015,11 +3029,8 @@ body.meruya-locked>#meruyaDesk{display:none!important}
           <option value="PENDING">PENDING</option>
         </select>
       </div>
-    </div>
 
-    <!-- PETUGAS / EKSPEDISI: OPSI KHUSUS DATANG BARANG -->
-    <div class="mf-section mf-fields">
-      <h2 class="mf-section-title">Pengiriman dan petugas</h2><div>
+      <div>
         <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="datangEkspedisi">Ekspedisi</label>
         <select id="datangEkspedisi" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 text-xs font-semibold bg-white">
           <option value="">Pilih Ekspedisi...</option>
@@ -3075,7 +3086,7 @@ body.meruya-locked>#meruyaDesk{display:none!important}
     <!-- KETERANGAN -->
     <div class="mf-section">
       <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="datangKeterangan">Keterangan</label>
-      <textarea id="datangKeterangan" rows="3" placeholder="Catatan penerimaan barang..." class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 text-xs font-semibold bg-white"></textarea>
+      <textarea id="datangKeterangan" rows="2" placeholder="Catatan penerimaan barang..." class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 text-xs font-semibold bg-white"></textarea>
     </div>
 
     <div class="mf-actions">
@@ -3662,6 +3673,7 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
   const production = host.dataset.source === 'supabase';
   const paths = {
     close:'M5 5l14 14M19 5 5 19',
+    lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3',
     brand:'M2 18 10 5l4 6 3-4 5 11H2Zm5-3 3-5 3 5m0 0 4-4 2 4',
     home:'m3 10 9-7 9 7v10h-6v-6H9v6H3z', bars:'M4 20V9m6 11V4m6 16v-7m5 7H2',
     site:'M3 10h18l-2-6H5zm2 0v10h14V10m-10 10v-6h6v6', history:'M3 10a9 9 0 1 1 2 8M3 4v6h6m3-4v6l4 2',
@@ -3942,8 +3954,14 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
   const inputRoutes = formNav.filter(([key]) => operations[key]?.category !== undefined);
   function setupSiteNavigation(site) {
     const routes = new Set(inputRoutes.map(([key]) => key));
-    root.querySelectorAll('.nav').forEach(button => { button.hidden = !routes.has(button.dataset.go); });
-    root.querySelectorAll('.side-label').forEach(label => { if (label.textContent === 'Workspace') label.hidden = true; });
+    root.querySelectorAll('.nav').forEach(button => {
+      if (button.dataset.go === 'dashboard') {
+        button.setAttribute('aria-label','Dashboard · login operator');
+        button.insertAdjacentHTML('beforeend',icon('lock',14));
+      } else {
+        button.hidden = !routes.has(button.dataset.go);
+      }
+    });
     root.querySelectorAll('.account').forEach(account => {
       account.querySelector('b').textContent = site.nama_site;
       account.querySelector('small').textContent = 'Site ' + site.kode_site;
@@ -3963,7 +3981,10 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
   }
   function go(key,category='all'){
     menu(false);
-    if(window.Meruya.siteMode && !inputRoutes.some(([route])=>route===key)) return;
+    if(window.Meruya.siteMode && !inputRoutes.some(([route])=>route===key)) {
+      if(key==='dashboard') window.Meruya.openOperatorLogin();
+      return;
+    }
     const wasOperation=Boolean(operations[state.page]);
     const operation=operations[key];
     state.page=pages[key]?key:'dashboard';
@@ -4032,7 +4053,9 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
       if(state.page!==nextPage){state.page=nextPage;draw()}
     }
   }
-  window.meruyaPanel={load,go,setupSiteNavigation,syncIncomingMode,home:()=>go('dashboard'),error:()=>{state.error=true;draw()}};
+  window.meruyaPanel={load,go,setupSiteNavigation,syncIncomingMode,
+    focusNavigation:()=>q(mobile.matches?'[data-cmd="menu"]':'#deskNav [data-go="dashboard"]').focus(),
+    home:()=>go('dashboard'),error:()=>{state.error=true;draw()}};
   draw();
   host.dataset.ready='true';
   
@@ -4946,7 +4969,7 @@ function renderDashboardReturIn(records) {
     name.value = '';
     name.placeholder = sku ? 'Mencari artikel…' : 'Otomatis terisi…';
     price.value = '0';
-    bins.textContent = sku ? 'Mencari bin…' : 'Masukkan SKU';
+    if (bins) bins.textContent = sku ? 'Mencari bin…' : 'Masukkan SKU';
     refreshTotal();
     if (!sku) return;
 
@@ -4966,6 +4989,7 @@ function renderDashboardReturIn(records) {
       }, error => {
         if (isCurrent()) name.placeholder = error.message || 'Artikel gagal dimuat';
       });
+      if (!bins) return;
       runServer('getBinStatus', [sku], result => {
         if (isCurrent()) renderBins(bins, result);
       }, () => {
@@ -5054,7 +5078,6 @@ function renderDashboardReturIn(records) {
     `;
 
     container.insertAdjacentHTML("beforeend", rowHtml);
-    container.lastElementChild.insertAdjacentHTML("beforeend", binStatusMarkup);
     calculateReturInGrandTotal();
   }
 
