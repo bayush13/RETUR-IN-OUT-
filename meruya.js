@@ -5,7 +5,9 @@ window.Meruya = (() => {
   const missing = x => ['', '-', 'N/A', 'BELUM DIISI', 'BELUM ADA'].includes(String(x??'').trim().toUpperCase());
   const zone = {timeZone:'Asia/Jakarta'};
   const day = date => new Intl.DateTimeFormat('sv-SE',zone).format(date);
+  const dashboardSite = '2310';
   let client, user, activeSite = null;
+  let dashboardAllowed = false;
   const siteMethods = new Set(['getSiteData','getArtikelData','getBinStatus','addRecord','addReturIn','addCustomerOrder','saveDatangBarang']);
   const pending = new Map();
   const $ = id => document.getElementById(id);
@@ -99,7 +101,12 @@ window.Meruya = (() => {
   async function save(kind,payload){
     const {foto,video,...data}=payload;
     const siteCode = String(data.kodeSite ?? data.site ?? '').trim();
-    if (activeSite && siteCode !== activeSite.kode_site) throw new Error('Kode Site berbeda dari sesi toko.');
+    if (!activeSite) throw new Error('Masuk dengan Kode Site terlebih dahulu.');
+    if (dashboardAllowed && kind !== 'retur') {
+      if (!siteCode || siteCode === dashboardSite) throw new Error('Pilih site asal transaksi.');
+    } else if (siteCode !== activeSite.kode_site) {
+      throw new Error('Kode Site berbeda dari sesi toko.');
+    }
     const files={foto,video};
     // Keep the same UUID on a retry with identical contents, including attachments.
     const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -166,95 +173,131 @@ window.Meruya = (() => {
   };
   async function call(method,args){
     if(!user||!Object.hasOwn(methods,method))throw new Error('Sesi atau operasi tidak valid.');
-    if(activeSite&&!siteMethods.has(method))throw new Error('Menu ini khusus operator.');
+    if(!dashboardAllowed&&!siteMethods.has(method))throw new Error('Menu ini khusus operator.');
     return methods[method](...(args||[]));
   }
   async function documentLink(path){
-    if(!user||activeSite)throw new Error('Lampiran riwayat khusus operator.');
+    if(!user||!dashboardAllowed)throw new Error('Lampiran riwayat hanya tersedia di Dashboard Meruya.');
     const result=unwrap(await client.storage.from(bucket).createSignedUrl(path,120));
     return result.signedUrl;
   }
   function message(value){$('accessMessage').textContent=value;}
-  function openSite(session,site){
-    activeSite=site;
-    user=session.user.id;
-    const fields={returKodeSite:'kode_site',inKodeSite:'kode_site',datangSite:'kode_site',returNamaSite:'nama_site',inNamaSite:'nama_site',datangNamaSite:'nama_site',returBranch:'branch',datangBranch:'branch',returRegional:'regional',datangRegional:'regional'};
+  function fixedFields(site, fields){
     for(const [id,key] of Object.entries(fields)){
       const field=$(id);
       field.readOnly=true;
       field.defaultValue=field.value=String(site[key]??'');
     }
-    window.meruyaPanel.setupSiteNavigation(site);
-    document.body.classList.remove('meruya-locked');
-    $('accessGate').hidden=true;
   }
-  function chooseAccess(operator){
-    $('siteGate').hidden=operator;
-    $('signIn').hidden=!operator;
-    $('switchAccess').hidden=false;
-    $('switchAccess').textContent=operator?'Kembali ke Kode Site':'Login operator untuk dashboard dan riwayat';
-    $('switchAccess').setAttribute('aria-expanded',String(operator));
-    message('');
+
+  // Kedua formulir menyimpan kode master. Nama, branch dan regional mengikuti pilihan.
+  function sourcePicker(id, fields){
+    const input=$(id);
+    const label=document.querySelector('label[for="'+id+'"]');
+    const select=document.createElement('select');
+    select.id=id;
+    select.required=true;
+    label.textContent='Site asal transaksi';
+    select.add(new Option('Memuat daftar site…','',true,true));
+    input.replaceWith(select);
+    const retry=document.createElement('button');
+    retry.type='button';
+    retry.textContent='Muat ulang daftar site';
+    retry.hidden=true;
+    select.after(retry);
+    return {select, fields, retry};
   }
-  function openOperatorLogin(){
-    chooseAccess(true);
-    $('switchAccess').textContent=activeSite?'Kembali ke formulir toko':'Kembali ke Kode Site';
-    document.body.classList.add('meruya-locked');
-    $('accessGate').hidden=false;
-    $('operatorEmail').focus();
-  }
-  function switchAccess(){
-    if(activeSite && !$('signIn').hidden){
-      $('operatorPassword').value='';
-      $('accessGate').hidden=true;
-      document.body.classList.remove('meruya-locked');
-      window.meruyaPanel.focusNavigation();
-      return;
+
+  function setupSourcePickers(){
+    const pickers=[
+      sourcePicker('inKodeSite',{inNamaSite:'nama_site'}),
+      sourcePicker('datangSite',{datangNamaSite:'nama_site',datangBranch:'branch',datangRegional:'regional'})
+    ];
+    async function populate(){
+      pickers.forEach(({retry})=>{retry.hidden=true;});
+      try{
+        const rows=unwrap(await client.rpc('meruya_daftar_site_asal'));
+        if(!Array.isArray(rows)||!rows.length) throw new Error('Master site asal masih kosong.');
+        const byCode=new Map(rows.map(item=>[String(item.kode_site),item]));
+        for(const {select,fields} of pickers){
+          select.replaceChildren(new Option('Pilih site asal…','',true,true));
+          for(const [code,site] of byCode){
+            select.add(new Option(code+' · '+site.nama_site,code));
+          }
+          select.onchange=()=>{
+            const site=byCode.get(select.value);
+            for(const [id,key] of Object.entries(fields)) $(id).value=site?.[key]??'';
+          };
+        }
+      }catch(error){
+        for(const {select,retry} of pickers){
+          select.replaceChildren(new Option(error.message||'Daftar site gagal dimuat.','',true,true));
+          retry.hidden=false;
+        }
+      }
     }
-    chooseAccess($('signIn').hidden);
+    pickers.forEach(({retry})=>{retry.onclick=populate;});
+    populate();
   }
+
+  function openSite(session,site){
+    activeSite=site;
+    user=session.user.id;
+    dashboardAllowed=site.kode_site===dashboardSite && site.dashboard===true;
+    fixedFields(site,{returKodeSite:'kode_site',returNamaSite:'nama_site',returBranch:'branch',returRegional:'regional'});
+    if(dashboardAllowed){
+      setupSourcePickers();
+    }else{
+      fixedFields(site,{inKodeSite:'kode_site',inNamaSite:'nama_site',datangSite:'kode_site',datangNamaSite:'nama_site',datangBranch:'branch',datangRegional:'regional'});
+    }
+    $('accessGate').hidden=true;
+    document.body.classList.remove('meruya-locked');
+    window.meruyaPanel.setupSiteNavigation(site,dashboardAllowed);
+  }
+
   async function enterSite(event){
     event.preventDefault();
     const button=$('siteGate').querySelector('button');
     const code=$('entrySite').value.trim();
-    if(!code)return;
+    if(!code || button.disabled) return;
     button.disabled=true;
-    $('switchAccess').disabled=true;
     message('Memeriksa Kode Site…');
     try{
       let {session}=unwrap(await client.auth.getSession());
       if(!session?.user.is_anonymous){
-        const auth=unwrap(await client.auth.signInAnonymously());
-        session=auth.session;
+        session=unwrap(await client.auth.signInAnonymously()).session;
       }
-      const site=unwrap(await client.rpc('meruya_masuk_site',{p_kode:code}));
-      if(!site?.kode_site)throw new Error('Kode Site tidak ditemukan.');
+      const site=unwrap(await client.rpc('meruya_login_site',{p_kode:code}));
       openSite(session,site);
+      signalSessionChange();
       message('');
     }catch(e){
       message(/anonymous.*(disabled|not allowed)/i.test(e.message)
-        ? 'Input Kode Site belum diaktifkan. Pengelola dapat mengaktifkan Allow anonymous sign-ins di Supabase.'
-        : e.message);
-    }finally{button.disabled=false;$('switchAccess').disabled=false;}
+        ? 'Aktifkan Allow anonymous sign-ins di pengaturan Supabase.'
+        : (e.message.includes('meruya_login_site') ? 'Jalankan pembaruan SQL v11 di Supabase terlebih dahulu.' : e.message));
+    }finally{button.disabled=false;}
   }
   async function unlock(session){
-    if(!session)return;
-    if(session.user.is_anonymous){
-      const code=unwrap(await client.rpc('meruya_kode_aktif'));
-      if(code){
-        const site=unwrap(await client.rpc('meruya_cari_site',{p_kode:code}));
-        if(site)openSite(session,site);
-        else unwrap(await client.rpc('meruya_keluar_site'));
-      }
-      return;
+    if(!session?.user.is_anonymous) return;
+    const code=unwrap(await client.rpc('meruya_kode_aktif'));
+    if(!code) return;
+    const result=await client.rpc('meruya_login_site',{p_kode:code});
+    if(result.error?.code==='42501') {
+      unwrap(await client.rpc('meruya_keluar_site'));
     }
-    if(!unwrap(await client.rpc('meruya_aktif')))throw new Error('Akun ini belum terdaftar di tabel meruya_operator. Hubungi pengelola toko.');
-    user=session.user.id;document.body.classList.remove('meruya-locked');$('accessGate').hidden=true;
-    window.loadDashboardData();
+    openSite(session,unwrap(result));
+  }
+  let sessionSignalKey;
+  function signalSessionChange(){
+    try{localStorage.setItem(sessionSignalKey,crypto.randomUUID());}catch{}
   }
   function configure(config){
     if(!window.supabase?.createClient)throw new Error('Pustaka Supabase gagal dimuat. Periksa koneksi internet dan muat ulang halaman.');
     client=window.supabase.createClient(config.url,config.publishableKey);
+    sessionSignalKey='meruya:sesi:'+config.url;
+    window.addEventListener('storage',event=>{
+      if(event.key===sessionSignalKey) location.reload();
+    });
     client.auth.onAuthStateChange((event,session)=>{
       if(user&&(!session||session.user.id!==user)){user=null;location.reload();}
     });
@@ -266,8 +309,7 @@ window.Meruya = (() => {
       let config=fixed.url||fixed.publishableKey?fixed:JSON.parse(localStorage.getItem(localKey)||'null');
       if(config){
         configure(checkConfig(config));$('connectProject').hidden=true;
-        chooseAccess(new URLSearchParams(location.search).get('akses')==='dashboard');
-        $('switchAccess').onclick=switchAccess;
+        $('siteGate').hidden=false;
         $('siteGate').onsubmit=enterSite;
       }
       else{$('connectProject').hidden=false;}
@@ -278,29 +320,20 @@ window.Meruya = (() => {
         try{const c=checkConfig({url:$('projectUrl').value,publishableKey:$('publicKey').value});localStorage.setItem(localKey,JSON.stringify(c));location.reload();}
         catch(e){message(e.message);}
       };
-      $('signIn').onsubmit=async event=>{
-        event.preventDefault();const button=$('signInButton');button.disabled=true;message('Memeriksa akun…');
-        try{const auth=unwrap(await client.auth.signInWithPassword({email:$('operatorEmail').value.trim(),password:$('operatorPassword').value}));$('operatorPassword').value='';
-          // A new account ends the site session. The auth listener reloads the operator workspace.
-          if(!activeSite) await unlock(auth.session);
-          message('');}
-        catch(e){message(e.message==='Invalid login credentials'?'Email atau kata sandi salah.':e.message);}
-        finally{button.disabled=false;}
-      };
       if(client){
         const {session}=unwrap(await client.auth.getSession());
-        if(session && !session.user.is_anonymous) chooseAccess(true);
-        if(!session?.user.is_anonymous || $('signIn').hidden) await unlock(session);
+        await unlock(session);
       }
     }catch(e){message(e.message);}
   }
   async function logout(){
     if(!client)return;
     try{
-      if(activeSite)unwrap(await client.rpc('meruya_keluar_site'));
-      unwrap(await client.auth.signOut({scope:'local'}));location.reload();
+      unwrap(await client.rpc('meruya_keluar_site'));
+      signalSessionChange();
+      location.reload();
     }
     catch(e){alert('Gagal keluar: '+e.message);}
   }
-  return {init,call,logout,documentLink,openOperatorLogin,get siteMode(){return activeSite!==null;}};
+  return {init,call,logout,documentLink,get siteMode(){return !dashboardAllowed;}};
 })();
