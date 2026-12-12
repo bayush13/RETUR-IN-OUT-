@@ -970,26 +970,6 @@ html, body {
   }
 }
 
-/* Notifikasi berhasil input */
-.success-toast {
-  position: fixed;
-  top: 82px;
-  right: 24px;
-  z-index: 300;
-  display: none;
-  max-width: min(420px, calc(100vw - 48px));
-  padding: 13px 18px;
-  border-radius: 12px;
-  background: #0f9d58;
-  color: #fff;
-  font-weight: 700;
-  font-size: 13px;
-  box-shadow: 0 8px 24px rgba(15,157,88,.25);
-}
-.success-toast.show { display: block; animation: toastIn .22s ease-out; }
-@keyframes toastIn { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
-.notif.has-notification { animation: notifPulse 1.2s ease-in-out 2; }
-@keyframes notifPulse { 50% { transform: scale(1.12); } }
 </style>
 
 
@@ -2702,6 +2682,9 @@ input[name="inQty[]"] {
 #meruyaDesk .mf-form .mf-total :is(#grandTotalFormatted,#inGrandTotalFormatted,#coGrandTotalFormatted) {width:auto;max-width:55%;min-height:0;text-align:right;font:700 1.18rem/1.35 Inter,system-ui,sans-serif!important;letter-spacing:-.03em;background:transparent!important;border:0!important;padding:0!important;color:var(--mf-berry)!important;box-shadow:none!important;font-variant-numeric:tabular-nums}
 #meruyaDesk .mf-form .mf-section p,.mf-form .datang-file-info {color:var(--mf-muted)!important;font:450 .82rem/1.5 Inter,system-ui,sans-serif!important;margin:0}
 #meruyaDesk .mf-form .mf-doc-fields {margin:14px 0 0!important}
+#meruyaDesk .mf-form .datang-file-info {overflow-wrap:anywhere;padding-top:6px}
+#meruyaDesk .mf-form .datang-file-info strong {display:block;color:#763350;font-weight:700}
+#meruyaDesk .mf-form .datang-file-info small {font-size:.77rem;font-variant-numeric:tabular-nums}
 #meruyaDesk .mf-form .datang-upload-box {padding:12px!important;border:1px dashed #c999ab!important;border-radius:12px!important;background:#faf1ee!important;min-width:0}
 #meruyaDesk .mf-form input[type=file]:not(.hidden) {width:100%;max-width:100%;padding:4px 0!important;background:transparent!important;border:0!important;font:450 .82rem/1.5 system-ui,sans-serif}
 #meruyaDesk .mf-form input[type=file]::file-selector-button {border:1px solid #d7b5c1;border-radius:8px;padding:7px 10px;margin-right:8px;background:#fff8f4;color:#6d2b47;font-weight:650;cursor:pointer}
@@ -2774,6 +2757,29 @@ body.meruya-locked>#meruyaDesk{display:none!important}
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
+// Hindari pemisah folder pada nama file. No. DN di transaksi tetap utuh.
+const dnDokumen = (() => {
+  const videoTypes = new Map([
+    ['video/mp4','mp4'], ['video/quicktime','mov'], ['video/webm','webm'],
+    ['video/3gpp','3gp'], ['video/x-m4v','m4v']
+  ]);
+  const mime = file => String(file?.type || '').split(';')[0].trim().toLowerCase();
+  function nama(noDn,jenis,file) {
+    const dn=String(noDn ?? '').trim();
+    if (!/[a-zA-Z0-9]/.test(dn)) throw new Error('Isi No. DN dengan angka atau huruf untuk menamai lampiran.');
+    const dasar=dn.replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,120);
+    if (jenis==='foto') return dasar+' Foto.jpg';
+    const ext=videoTypes.get(mime(file));
+    if (!ext) throw new Error('Pilih video MP4, MOV, WebM, 3GP atau M4V.');
+    return dasar+' Video.'+ext;
+  }
+  function cekVideo(file) {
+    if (!videoTypes.has(mime(file))) throw new Error('Pilih video MP4, MOV, WebM, 3GP atau M4V.');
+    if (file.size>15*1024*1024) throw new Error('Ukuran video maksimal 15 MB.');
+  }
+  return Object.freeze({nama,mime,cekVideo});
+})();
+
 window.Meruya = (() => {
   const bucket = 'meruya-dokumen';
   const names = ['retur','returIn','customer','datangBarang'];
@@ -2920,9 +2926,18 @@ window.Meruya = (() => {
       throw new Error('Kode Site berbeda dari sesi toko.');
     }
     const files={foto,video};
+    const withDn=kind==='datangBarang' && !!(foto || video);
+    const filenames={};
+    if(withDn) {
+      if(video)dnDokumen.cekVideo(video);
+      for(const [type,file] of Object.entries(files)) {
+        if(file)filenames[type]=dnDokumen.nama(data.noDn,type,file);
+      }
+    }
     // Keep the same UUID on a retry with identical contents, including attachments.
     const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
     const parts=[kind,user,JSON.stringify(data)];
+    if(withDn)parts.push(JSON.stringify(filenames));
     for(const file of Object.values(files))if(file)parts.push(await digest(await file.arrayBuffer()));
     const signature=await digest(new TextEncoder().encode(JSON.stringify(parts)));
     const retryKey='meruya:retry:'+signature;
@@ -2947,8 +2962,11 @@ window.Meruya = (() => {
       }
       for(const [name,file] of Object.entries(files)){
         if(!file)continue;
-        const path=user+'/'+request+'/'+name;
-        const {error}=await storage.upload(path,file,{contentType:file.type,upsert:false});
+        const leaf=withDn ? filenames[name] : name;
+        const path=user+'/'+request+'/'+leaf;
+        const mime=dnDokumen.mime(file);
+        const upload=withDn ? new File([file],leaf,{type:mime}) : file;
+        const {error}=await storage.upload(path,upload,{contentType:mime,upsert:false});
         if(error && !(Number(error.statusCode??error.status)===409||error.error==='Duplicate'||error.code==='Duplicate'||/already exists/i.test(error.message||''))){
           if(activeSite && retrying) {
             const count=await savedReceipt();
@@ -2959,10 +2977,14 @@ window.Meruya = (() => {
         }
         data[name]=path;staged.push(path);
       }
-      const result=await client.rpc('meruya_simpan',{p_request:request,p_jenis:kind,p_data:data});
+      const result=withDn
+        ? await client.rpc('meruya_simpan_dn',{p_request:request,p_data:data})
+        : await client.rpc('meruya_simpan',{p_request:request,p_jenis:kind,p_data:data});
       if(result.error){
         // A SQL rejection rolls back every line. An uncertain network response may have committed.
         if(result.status>=400 && result.status<500 && staged.length)await storage.remove(staged);
+        if(withDn && ['PGRST202','42883'].includes(result.error.code))
+          throw new Error('Pembaruan SQL nama lampiran DN belum aktif. Hubungi pengelola lalu coba simpan kembali.');
         throw result.error;
       }
       return complete(result.data);
@@ -3018,9 +3040,10 @@ window.Meruya = (() => {
     if(!dashboardAllowed&&!siteMethods.has(method))throw new Error('Site ini hanya dapat mengisi Retur / EA.');
     return methods[method](...(args||[]));
   }
-  async function documentLink(path){
+  async function documentLink(path,download=false){
     if(!user||!dashboardAllowed)throw new Error('Lampiran riwayat hanya tersedia di Dashboard Meruya.');
-    const result=unwrap(await client.storage.from(bucket).createSignedUrl(path,120));
+    const options=download ? {download:path.split('/').pop()} : {};
+    const result=unwrap(await client.storage.from(bucket).createSignedUrl(path,120,options));
     return result.signedUrl;
   }
   function message(value){$('accessMessage').textContent=value;}
@@ -3239,6 +3262,76 @@ window.Meruya = (() => {
 #accessGate button {
   text-align: center;
 }
+</style>
+<style>
+/* Bukti simpan Meruya. Dialog berada di luar formulir dan navigasi. */
+html:has(#meruyaReceipt[open]),html:has(#meruyaReceipt[open]) body {overflow-y:hidden!important}
+#meruyaReceipt {
+  color-scheme:light;position:fixed;inset:0;padding:0;border:0;margin:auto;
+  width:min(398px,calc(100vw - 32px));max-width:none;height:fit-content;
+  max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
+  background:#fffbf8;color:#37212d;border-radius:25px;
+  box-shadow:0 26px 70px #24091d4f,0 3px 12px #18051221;
+  font:14px/1.45 Inter,system-ui,sans-serif;text-align:left;
+}
+#meruyaReceipt:not([open]),#meruyaReceipt [hidden] {display:none!important}
+#meruyaReceipt::backdrop {background:rgba(39,14,30,.5);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+#meruyaReceipt * {box-sizing:border-box}
+#meruyaReceipt button {display:inline-flex;align-items:center;justify-content:center;cursor:pointer;gap:7px;margin:0;touch-action:manipulation;letter-spacing:-.015em;line-height:1.2;transition:filter .16s,transform .16s}
+#meruyaReceipt button:active {transform:scale(.97)}
+#meruyaReceipt button:focus-visible {outline:3px solid #bd7087!important;outline-offset:2px}
+#meruyaReceipt button:hover {filter:brightness(.95)}
+#meruyaReceipt svg {display:block;flex:none}
+#meruyaReceipt .receipt-sky {position:relative;isolation:isolate;aspect-ratio:400/146;background:#752744}
+#meruyaReceipt .receipt-mountains {position:absolute;inset:0;width:100%;height:100%;display:block;z-index:-1}
+#meruyaReceipt .receipt-brand {position:absolute;top:16px;left:19px;color:#fff6eb;display:flex;align-items:center;gap:6px;font-size:16px;font-weight:700;letter-spacing:-.045em}
+#meruyaReceipt #receiptClose {position:absolute;top:10px;right:11px;border-radius:50%;color:#fff;padding:0;width:36px;height:36px;background:#431e364a;border:1px solid #fff4}
+#meruyaReceipt #receiptClose:before {content:"";position:absolute;inset:-4px}
+#meruyaReceipt #receiptClose:focus-visible {outline-color:white!important}
+#meruyaReceipt .receipt-check {
+  position:absolute;left:50%;bottom:-30px;translate:-50% 0;
+  width:74px;height:74px;border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(145deg,#2eb285,#0c785e);border:6px solid #fffbf8;
+  box-shadow:0 5px 13px #47243221,inset 0 1px 1px #ffffff5c
+}
+#meruyaReceipt .receipt-main {padding:45px clamp(17px,5vw,26px) 25px;text-align:center}
+#meruyaReceipt #receiptTitle {padding:0;margin:0;font-size:clamp(22px,6.4vw,26px);font-weight:750;letter-spacing:-.045em;color:#382331;line-height:1.2;outline:none}
+#meruyaReceipt #receiptType {margin:6px 0 19px;color:#7b5966;font-size:14px;font-weight:500;line-height:1.45;overflow-wrap:anywhere}
+#meruyaReceipt #receiptFacts {margin:0;padding:3px 15px;background:#faf2ee;border:1px solid #efdfda;border-radius:15px;text-align:left}
+#meruyaReceipt #receiptFacts:empty {display:none}
+#meruyaReceipt #receiptFacts>div {display:flex;align-items:center;gap:10px;padding:11px 0;font-size:13.5px;line-height:1.4}
+#meruyaReceipt #receiptFacts>div+div {border-top:1px solid #eadcd7}
+#meruyaReceipt #receiptFacts dt {margin:0;display:flex;align-items:center;gap:9px;color:#694e59;font-weight:500;flex-shrink:0}
+#meruyaReceipt #receiptFacts dt svg {color:#98516a}
+#meruyaReceipt #receiptFacts dd {margin:0 0 0 auto;text-align:right;overflow-wrap:anywhere;color:#422938;letter-spacing:-.01em;font-weight:650;font-variant-numeric:tabular-nums}
+#meruyaReceipt .receipt-actions {display:flex;gap:10px;margin-top:21px}
+#meruyaReceipt .receipt-actions button {flex:1 1 0;min-width:0;min-height:47px;padding:11px 6px;border:1px solid #dbbec5;border-radius:13px;font-size:14px;font-weight:650;background:transparent;color:#792f4b}
+#meruyaReceipt #receiptDone {background:linear-gradient(115deg,#963756,#712643);border-color:transparent;color:#fff;box-shadow:0 5px 13px #77264821}
+@media(max-width:365px){
+  #meruyaReceipt .receipt-actions button {font-size:13px;gap:4px}
+  #meruyaReceipt #receiptFacts {padding:2px 10px}
+  #meruyaReceipt #receiptFacts>div {font-size:12.5px}
+  #meruyaReceipt #receiptFacts dt {gap:5px}
+}
+@media(max-height:490px) {
+  #meruyaReceipt .receipt-sky {height:71px;aspect-ratio:auto}
+  #meruyaReceipt .receipt-check {width:54px;height:54px;bottom:-12px;border-width:4px}
+  #meruyaReceipt .receipt-main {padding-top:22px;padding-bottom:14px}
+  #meruyaReceipt #receiptType {margin:4px 0 10px}
+  #meruyaReceipt #receiptFacts>div {padding:6px 0}
+  #meruyaReceipt .receipt-actions {margin-top:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+  #meruyaReceipt[open] {animation:mrReceiptIn .31s cubic-bezier(.2,.8,.3,1) both}
+  #meruyaReceipt[open]::backdrop {animation:mrDim .21s ease-out}
+  #meruyaReceipt[open] .receipt-check {animation:mrSeal .47s .1s cubic-bezier(.25,.85,.3,1.26) both}
+  #meruyaReceipt[open] .receipt-check path {stroke-dasharray:1;animation:mrTick .33s .34s ease-out both}
+}
+@keyframes mrDim {from{opacity:0}to{opacity:1}}
+@keyframes mrReceiptIn {from{opacity:0;transform:translateY(14px) scale(.95)}to{opacity:1;transform:none}}
+@keyframes mrSeal {from{opacity:0;transform:scale(.56)}to{opacity:1;transform:scale(1)}}
+@keyframes mrTick {from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 </style>
 </head>
 <body class="app-body meruya-locked" data-desk="on">
@@ -3541,7 +3634,7 @@ window.Meruya = (() => {
       </div>
       <div>
         <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="datangNoDn">No. DN</label>
-        <input type="text" id="datangNoDn" placeholder="Nomor DN" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 text-xs font-semibold bg-white">
+        <input type="text" id="datangNoDn" placeholder="Nomor DN" oninput="perbaruiNamaDn()" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 text-xs font-semibold bg-white">
       </div>
       <div>
         <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="datangInbound">No. Inbound</label>
@@ -3613,19 +3706,19 @@ window.Meruya = (() => {
     <div class="mf-section">
       <div>
         <h2 class="mf-section-title">Dokumentasi penerimaan</h2>
-        <p class="text-[10px] text-slate-400 mt-1">Upload foto dan video kondisi barang saat datang. Foto otomatis diperkecil agar lebih ringan.</p>
+        <p class="text-[10px] text-slate-400 mt-1">Nama file mengikuti No. DN. Foto otomatis diperkecil dan video bisa sampai 15 MB.</p>
       </div>
       <div class="mf-doc-fields">
         <div class="datang-upload-box">
           <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="datangFoto">Foto Dokumentasi</label>
           <input type="file" id="datangFoto" accept="image/*" capture="environment" onchange="previewDatangFoto(this)">
           <img id="datangFotoPreview" class="datang-preview" alt="Preview foto">
-          <div id="datangFotoInfo" class="datang-file-info">Belum ada foto.</div>
+          <div id="datangFotoInfo" aria-live="polite" class="datang-file-info">Belum ada foto.</div>
         </div>
         <div class="datang-upload-box">
           <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="datangVideo">Video Dokumentasi</label>
           <input type="file" id="datangVideo" accept="video/*" capture="environment" onchange="showDatangVideoInfo(this)">
-          <div id="datangVideoInfo" class="datang-file-info">Belum ada video. Maksimal 15 MB.</div>
+          <div id="datangVideoInfo" aria-live="polite" class="datang-file-info">Belum ada video. Maksimal 15 MB.</div>
         </div>
       </div>
     </div>
@@ -4024,7 +4117,119 @@ window.Meruya = (() => {
   </div>
 </section>
 </div>
-<div id="successToast" class="success-toast" aria-live="polite"></div>
+<dialog id="meruyaReceipt" aria-labelledby="receiptTitle" aria-describedby="receiptType receiptFacts">
+  <div class="receipt-panel">
+    <div class="receipt-sky">
+      <svg class="receipt-mountains" viewBox="0 0 400 146" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="mrDusk" x2="0" y2="1">
+            <stop stop-color="#662443"/><stop offset=".44" stop-color="#c15568"/><stop offset=".8" stop-color="#ffa979"/><stop offset="1" stop-color="#ffd5a3"/>
+          </linearGradient>
+          <radialGradient id="mrGlow">
+            <stop stop-color="#ffdc98" stop-opacity=".89"/><stop offset=".48" stop-color="#ff9965" stop-opacity=".38"/><stop offset="1" stop-color="#ff7861" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="mrRock" x2=".2" y2="1">
+            <stop stop-color="#914060"/><stop offset="1" stop-color="#b75263"/>
+          </linearGradient>
+          <path id="mrFir" d="M0 0l-2 6 1-.3-2.4 4.8 1.8-.6-3.2 5.4 2.2-.9-3.6 6.1L-1 19v4h2v-4l5.2 1.5-3.6-6.1 2.2.9-3.2-5.4 1.8.6L1 5.7 2 6Z"/>
+          <path id="mrStar" d="M0-4Q.5-.6 3.5 0 .5.5 0 4-.5.5-3.5 0-.5-.5 0-4Z"/>
+        </defs>
+        <path fill="url(#mrDusk)" d="M0 0h400v146H0z"/>
+        <ellipse cx="234" cy="76" rx="156" ry="97" fill="url(#mrGlow)"/>
+        <circle cx="234" cy="75" r="26" fill="#ffe5ae"/>
+        <g fill="#ffe0bd" opacity=".94">
+          <use href="#mrStar" x="163" y="35"/><use href="#mrStar" x="307" y="29"/>
+          <circle cx="212" cy="21" r="1.1"/><circle cx="280" cy="53" r=".9"/><circle cx="131" cy="54" r=".9"/><circle cx="184" cy="15" r=".7"/>
+          <path opacity=".4" d="M127 68q14-2 21-1 18-6 28 0 7-1 15 1zm133-8q7-2 12-1 9-4 17 0 12-2 25 1zm-67 18q7-2 13-1 14-6 21 0l19 1z"/>
+        </g>
+        <g fill="none" stroke="#66273c" stroke-linecap="round" stroke-width="1.45">
+          <path d="M174 50q4-.2 7 4 3-5 8-5m-36 7q2 0 4.5 2.4 2-3 5-3m31-16q2 0 4 2.3 1.5-2.5 4.5-2.8"/>
+        </g>
+        <path fill="#dc7772" d="M0 94l65-29 42 21 32-12 15 7 15-1 29 13 25-10 10 3 28-13 10 3 17-6 21 11 51-21 40 18v69H0z"/>
+        <path fill="url(#mrRock)" d="M0 85l45-11 27 1 36-24 16 12 9 9 9 1 16 13 12-2 16 10 15 3 35 21 90-6 74 30v8H0z"/>
+        <path fill="#ffb38e" d="M108 51l17 12 8 9 9 1 16 13-21-9-3 3-9-10-5 1-8-11-6 4-9 1z"/>
+        <path fill="#d76872" d="M108 51 95 71l-10 5-23 19 31-16 2-5 14-12zm5 12 9 19 20 10-15-14z"/>
+        <path fill="#a3415d" d="M172 121l43-22 29-7 14-9 10-2 39-29 13 8 9 10 13 6 23 1 35-14v84H172z"/>
+        <path fill="#ffd09c" d="M307 52l-23 28-2-5-17 12 4-7zm0 0 7 12 5-1 14 14-8-10-7-9z"/>
+        <path fill="#e97772" d="m307 52-11 24-16 9 6-10zm-19 10-21 20-15 9 14-2 20-15z"/>
+        <path fill="#82314e" d="M0 61l26 9 18 12 17-2 21 10 24 6 29 17 35 6 68 28H0zM178 138l46-18 34-8 19-12 29-7 19-9 12 2 36-22 27-12v95H178z"/>
+        <path fill="#61243f" d="M0 81q38 19 53 17t58 18l55 14 46 16H0zm203 65 42-17 59-23 33-3 33-20 30-10v73z"/>
+        <g fill="#431d35">
+          <path d="M0 101q48 9 75 21t75 18l54 7H0zm224 46q46-21 66-20t54-13 56-17v50z"/>
+          <use href="#mrFir" transform="translate(-2 72.4) scale(1.67)"/>
+          <use href="#mrFir" transform="translate(3 87.4) scale(0.92)"/>
+          <use href="#mrFir" transform="translate(10 91.7) scale(0.80)"/>
+          <use href="#mrFir" transform="translate(16 86.6) scale(1.19)"/>
+          <use href="#mrFir" transform="translate(24 93.1) scale(0.96)"/>
+          <use href="#mrFir" transform="translate(32 88.5) scale(1.36)"/>
+          <use href="#mrFir" transform="translate(36 92.6) scale(1.20)"/>
+          <use href="#mrFir" transform="translate(40 103.2) scale(0.68)"/>
+          <use href="#mrFir" transform="translate(47 103.1) scale(0.81)"/>
+          <use href="#mrFir" transform="translate(55 106.7) scale(0.74)"/>
+          <use href="#mrFir" transform="translate(60 103.8) scale(0.99)"/>
+          <use href="#mrFir" transform="translate(67 109.8) scale(0.77)"/>
+          <use href="#mrFir" transform="translate(72 111.8) scale(0.75)"/>
+          <use href="#mrFir" transform="translate(76 115.8) scale(0.60)"/>
+          <use href="#mrFir" transform="translate(83 117.5) scale(0.62)"/>
+          <use href="#mrFir" transform="translate(90 119.6) scale(0.63)"/>
+          <use href="#mrFir" transform="translate(97 118.2) scale(0.83)"/>
+          <use href="#mrFir" transform="translate(101 124.4) scale(0.55)"/>
+          <use href="#mrFir" transform="translate(105 127.7) scale(0.44)"/>
+          <use href="#mrFir" transform="translate(111 130.6) scale(0.38)"/>
+          <use href="#mrFir" transform="translate(116 126.9) scale(0.67)"/>
+          <use href="#mrFir" transform="translate(123 135.5) scale(0.31)"/>
+          <use href="#mrFir" transform="translate(131 133.3) scale(0.57)"/>
+          <use href="#mrFir" transform="translate(135 137.3) scale(0.42)"/>
+          <use href="#mrFir" transform="translate(402 71.3) scale(1.61)"/>
+          <use href="#mrFir" transform="translate(395 85.2) scale(0.97)"/>
+          <use href="#mrFir" transform="translate(389 87.7) scale(0.94)"/>
+          <use href="#mrFir" transform="translate(381 92.5) scale(0.81)"/>
+          <use href="#mrFir" transform="translate(374 94.4) scale(0.83)"/>
+          <use href="#mrFir" transform="translate(370 93.4) scale(0.96)"/>
+          <use href="#mrFir" transform="translate(365 94.9) scale(0.96)"/>
+          <use href="#mrFir" transform="translate(360 93.4) scale(1.13)"/>
+          <use href="#mrFir" transform="translate(356 97.0) scale(1.00)"/>
+          <use href="#mrFir" transform="translate(349 102.2) scale(0.84)"/>
+          <use href="#mrFir" transform="translate(342 107.1) scale(0.69)"/>
+          <use href="#mrFir" transform="translate(334 106.0) scale(0.89)"/>
+          <use href="#mrFir" transform="translate(329 113.2) scale(0.59)"/>
+          <use href="#mrFir" transform="translate(324 116.1) scale(0.51)"/>
+          <use href="#mrFir" transform="translate(316 117.7) scale(0.56)"/>
+          <use href="#mrFir" transform="translate(308 115.2) scale(0.85)"/>
+          <use href="#mrFir" transform="translate(302 124.7) scale(0.43)"/>
+          <use href="#mrFir" transform="translate(297 126.8) scale(0.40)"/>
+          <use href="#mrFir" transform="translate(289 125.7) scale(0.60)"/>
+          <use href="#mrFir" transform="translate(285 129.9) scale(0.44)"/>
+          <use href="#mrFir" transform="translate(278 130.4) scale(0.54)"/>
+          <use href="#mrFir" transform="translate(273 130.6) scale(0.61)"/>
+          <use href="#mrFir" transform="translate(265 135.2) scale(0.50)"/>
+        </g>
+      </svg>
+      <div class="receipt-brand" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M2 19 10 5l4 6 3-4 5 12H2Zm5-3 3-5 3 5m0 0 4-4 2 4"/></svg>Meruya
+      </div>
+      <button type="button" id="receiptClose" aria-label="Tutup pemberitahuan">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+      <div class="receipt-check" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="40" height="40" fill="none"><path d="M8.5 20.3 16 27.8 31.5 12.2" stroke="white" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/></svg>
+      </div>
+    </div>
+    <div class="receipt-main">
+      <h2 id="receiptTitle" tabindex="-1" autofocus>Berhasil disimpan!</h2>
+      <p id="receiptType"></p>
+      <dl id="receiptFacts"></dl>
+      <div class="receipt-actions">
+        <button type="button" id="receiptHistory" hidden>
+          <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6m3-4v6l4 2"/></svg>
+          Lihat riwayat
+        </button>
+        <button type="button" id="receiptDone">Selesai</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
 <div id="returImportModal" class="retur-import-modal" aria-hidden="true">
   <div class="retur-import-backdrop" onclick="closeReturImportModal()"></div>
   <div class="retur-import-dialog" role="dialog" aria-modal="true" aria-labelledby="returImportModalTitle">
@@ -4097,6 +4302,8 @@ radial-gradient(ellipse at 2% 4%,#675057 0%,transparent 33%),radial-gradient(ell
 .nav:hover,.nav:focus-visible{background:#fff2}
 .nav.active{color:#502d39;background:#fff6ee;box-shadow:0 3px 12px #35212820;font-weight:670}
 .account{border-top:1px solid #ffffff30;padding:17px 5px 0;margin-top:auto}.account b{font-size:13px;font-weight:650}.exit-app{margin-left:auto;border:1px solid #fff5;color:#fff5ef;background:#ffffff11;border-radius:16px;padding:5px 9px;font:inherit;font-size:11px}.media-link{color:#7e3151;text-decoration:underline;text-underline-offset:3px}
+.dn-file{display:block;white-space:normal;overflow-wrap:anywhere;min-width:128px;max-width:235px;font-weight:600}
+.dn-actions{display:flex;gap:12px}.dn-actions .media-link{padding:5px 0}
 .avatar{height:33px;width:33px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#cf9f8f,#6d3b50);border:1px solid #ffffff66;font-size:11px;font-weight:bold}
 .work{padding:clamp(20px,2.35vw,37px);min-width:0;min-height:calc(100svh - 4.4vw);border-radius:26px;background:linear-gradient(122deg,#fff2e7ad 0%,#f0d9d399 46%,#f8e8e1b9 93%)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 24px}
@@ -4433,7 +4640,13 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     const lines=rows.slice(0,limit).map((r,i)=>'<tr>'+columns.map(([,key])=>{
       const value=key==='number'?i+1:displayValue(r,key);
       if(tab===3&&(key==='foto'||key==='video')){
-        return value?'<td><button type="button" class="media-link" data-media="'+escape(value)+'">Buka '+key+'</button></td>':'<td>—</td>';
+        if(!value) return '<td>—</td>';
+        const path=escape(value),name=String(value).split('/').pop();
+        if(name===key) return '<td><button type="button" class="media-link" data-media="'+path+'">Buka '+key+'</button></td>';
+        const label=escape(name);
+        return '<td><span class="dn-file">'+label+'</span><div class="dn-actions">'+
+          '<button type="button" class="media-link" aria-label="Buka '+label+'" data-media="'+path+'">Buka</button>'+
+          '<button type="button" class="media-link" aria-label="Unduh '+label+'" data-download="1" data-media="'+path+'">Unduh</button></div></td>';
       }
       return '<td>'+escape(value===undefined||value===null||value===''?'—':rupiah.includes(key)?'Rp '+count.format(Number(value)||0):value)+'</td>';
     }).join('')+'</tr>').join('');
@@ -4535,9 +4748,13 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     const b=e.target.closest('button');if(!b)return;
     if(b.dataset.cmd==='logout'){window.Meruya.logout();return}
     if(b.dataset.media){
-      const tab=window.open('about:blank','_blank');
+      const download=b.dataset.download==='1';
+      const tab=download ? null : window.open('about:blank','_blank');
       if(tab)tab.opener=null;
-      window.Meruya.documentLink(b.dataset.media).then(url=>{if(tab)tab.location.replace(url);else location.assign(url)}).catch(e=>{if(tab)tab.close();alert(e.message)});
+      window.Meruya.documentLink(b.dataset.media,download).then(url=>{
+        if(tab)tab.location.replace(url);
+        else location.assign(url);
+      }).catch(e=>{if(tab)tab.close();alert(e.message)});
       return;
     }
     if(b.dataset.section){
@@ -5715,21 +5932,96 @@ function renderDashboardReturIn(records) {
     }
   }
 
-  function showSuccessNotification(message) {
-    const toast = byId("successToast");
-    const bell = byId("headerNotif");
-    if (!toast) return;
-    toast.textContent = "✓ " + (message || "Berhasil input Retur / EA");
-    toast.classList.add("show");
-    if (bell) {
-      bell.classList.remove("has-notification");
-      void bell.offsetWidth;
-      bell.classList.add("has-notification");
+  // Setiap konfirmasi menampilkan data dari kiriman yang sudah diterima server.
+  const showSuccessNotification = (() => {
+    const dialog=byId('meruyaReceipt');
+    const history=byId('receiptHistory'), facts=byId('receiptFacts');
+    const queue=[];
+    let current=null, pressedBackdrop=false;
+    const symbols={
+      doc:'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h4',
+      box:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5',
+      rows:'M3 5h4v4H3zM3 15h4v4H3zM11 7h10M11 17h10',
+      clip:'M21 11.5 12.4 20A6 6 0 0 1 4 11.5l9-9a4 4 0 0 1 5.6 5.7L9.7 17a2 2 0 0 1-2.8-2.8l7.6-7.6',
+      pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+      truck:'M2 5h12v11H6m-4 0V5m12 4h4l4 5v2h-2m-4 0h-2m-7 1a2 2 0 1 1-4 0 2 2 0 1 1 4 0m13 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+      check:'M4 12l5 5L20 6'
+    };
+    function fact([icon,label,value]){
+      const line=document.createElement('div');
+      const term=document.createElement('dt'), detail=document.createElement('dd');
+      const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+      const path=document.createElementNS(ns,'path');
+      path.setAttribute('d',symbols[icon] || symbols.doc);
+      for(const [attr,v] of Object.entries({viewBox:'0 0 24 24',width:17,height:17,fill:'none',stroke:'currentColor','stroke-width':1.75,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(attr,v);
+      svg.append(path);
+      term.append(svg,label);
+      detail.textContent=String(value);
+      line.append(term,detail);
+      return line;
     }
-    clearTimeout(window.__successToastTimer);
-    window.__successToastTimer = setTimeout(() => toast.classList.remove("show"), 3500);
-  }
+    function present(){
+      if(current || !queue.length)return;
+      current=queue.shift();
+      try{
+        byId('receiptTitle').textContent=current.title;
+        byId('receiptType').textContent=current.type;
+        facts.replaceChildren(...current.rows.map(fact));
+        history.hidden=window.Meruya.siteMode || !Number.isInteger(current.tab);
+        dialog.returnValue='';
+        dialog.showModal();
+        dialog.scrollTop=0;
+      } catch {
+        // Kegagalan tampilan tidak boleh dianggap sebagai kegagalan simpan.
+        const info=current;
+        current=null;
+        alert([info.title,info.type,...info.rows.map(([,k,v])=>k+' · '+v)].join('\n'));
+        present();
+      }
+    }
+    byId('receiptDone').addEventListener('click',()=>dialog.close('done'));
+    byId('receiptClose').addEventListener('click',()=>dialog.close('done'));
+    history.addEventListener('click',()=>dialog.close('history'));
+    dialog.addEventListener('pointerdown',event=>{pressedBackdrop=event.target===dialog;});
+    dialog.addEventListener('click',event=>{
+      if(pressedBackdrop && event.target===dialog)dialog.close('done');
+      pressedBackdrop=false;
+    });
+    dialog.addEventListener('close',()=>{
+      const tab=current?.tab;
+      current=null;
+      if(dialog.returnValue==='history' && !window.Meruya.siteMode && Number.isInteger(tab)){
+        window.meruyaPanel.go('activity',tab);
+      }
+      present();
+    });
+    return (type,rows,tab,title='Berhasil disimpan!')=>{
+      queue.push({title,type,tab,rows:rows.filter(row=>row && row[2]!=null && row[2]!=='' && row[2]!=='-')});
+      present();
+    };
+  })();
 
+  const receiptNumber=n=>Number(n).toLocaleString('id-ID');
+  function showItemReceipt(type,tab,payload){
+    const total=payload.items.reduce((n,item)=>n+item.qty,0);
+    const unique=new Set(payload.items.map(item=>item.noSku.replace(/^0+(?=\d)/,'')));
+    showSuccessNotification(type+' · Site '+payload.kodeSite,[
+      ['doc','No. STO',payload.noSto],
+      ['rows','Jumlah SKU',receiptNumber(unique.size)+' SKU'],
+      ['box','Jumlah barang',receiptNumber(total)+' pcs'],
+      (!payload.noSto || payload.noSto==='-') && ['truck','Ekspedisi',payload.ekspedisi]
+    ],tab);
+  }
+  function showUpdateReceipt(type,tab,result,selected,fields){
+    const rows=[['rows','Diperbarui',receiptNumber(result.rowsUpdated ?? selected.length)+' baris']];
+    for (const [label,key] of fields) {
+      const value=selected[0][key];
+      if(value && !isStoInboundClientMissing(value) && selected.every(item=>item[key]===value)){
+        rows.push(['doc',label,value]);
+      }
+    }
+    showSuccessNotification(type,rows,tab,'Berhasil diperbarui!');
+  }
 
   // ==========================================
   // IMPORT FILE RETUR / EA
@@ -6039,7 +6331,7 @@ function renderDashboardReturIn(records) {
       [payload],
       function(res) {
         if (res?.success) {
-          showSuccessNotification(res?.message || "Data Retur / EA berhasil disimpan!");
+          showItemReceipt('Retur Out / EA',0,payload);
         } else {
           alert(res?.message || "Data Retur / EA gagal disimpan.");
         }
@@ -6133,7 +6425,7 @@ function renderDashboardReturIn(records) {
     form.reset();
     form.querySelector('[data-incoming-rows]').replaceChildren();
     addIncomingRow(form);
-    showSuccessNotification(title + ' site ' + payload.kodeSite + ' berhasil disimpan.');
+    showItemReceipt(title,customer ? 2 : 1,payload);
     loadDashboardData();
   }
 
@@ -6364,7 +6656,7 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
         alert(res?.message || 'Pembaruan No. STO dan Inbound gagal.');
         return;
       }
-      showSuccessNotification(res.message || 'No. STO dan Inbound berhasil diperbarui.');
+      showUpdateReceipt('STO & Inbound',null,res,selectedRows,[['No. STO','noSto'],['Inbound','inbound']]);
       loadStoInboundForSite();
       loadDashboardData();
     }, function(err) {
@@ -6459,7 +6751,9 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
     button.disabled=true;
     try{
       const bin=await window.Meruya.call('alokasiLama',[item.rowNumber,item.matchKey]);
-      showSuccessNotification('Alokasi tersimpan di bin '+bin);
+      showSuccessNotification('Alokasi stok · Site '+item.kodeSite,[
+        ['doc','SKU',item.noSku],['box','Jumlah barang',receiptNumber(item.qty)+' pcs'],['pin','Bin',bin]
+      ],0,'Stok dialokasikan!');
       loadReturOutStoManifestList();loadDashboardData();
     }catch(error){alert(error.message||'Periksa ulang riwayat dan stok.');button.disabled=false;}
   }
@@ -6575,7 +6869,7 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
     runServer('updateReturOutStoManifestForSelected', [{selectedRows: selectedRows}], function(res) {
       if (btn) { btn.disabled = false; btn.innerText = 'SIMPAN NO. STO & MANIFEST'; }
       if (!res || !res.success) { alert(res?.message || 'Gagal menyimpan No. STO/Manifest.'); return; }
-      showSuccessNotification(res.message || 'No. STO dan No. Manifest berhasil disimpan.');
+      showUpdateReceipt('STO & Manifest',0,res,selectedRows,[['No. STO','noSto'],['Manifest','noManifest']]);
       loadReturOutStoManifestList();
       loadDashboardData();
     }, function(err) {
@@ -6766,7 +7060,7 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
     runServer('saveCustomerOrderTransactions', [payload], function(res) {
       if (btn) { btn.disabled = false; btn.innerText = 'SIMPAN NO. TRANSAKSI'; }
       if (!res || !res.success) { alert(res?.message || 'Nomor transaksi gagal disimpan.'); return; }
-      showSuccessNotification(res.message || 'Customer Order berhasil ditandai DONE TRX.');
+      showUpdateReceipt('Customer Order · Selesai',2,res,selectedRows,[['No. transaksi','noTransaksi']]);
       const status = byId('coDoneStatusFilter');
       if (status) status.value = 'PENDING';
       loadCustomerOrderDoneList();
@@ -6780,49 +7074,55 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
   // ==========================================
   // FORM DATANG BARANG
   // ==========================================
+  function perbaruiNamaDn() {
+    const dn=byId('datangNoDn').value.trim();
+    for (const [id,jenis] of [['datangFoto','foto'],['datangVideo','video']]){
+      const file=byId(id).files?.[0], info=byId(id+'Info');
+      info.replaceChildren();
+      if(!file){
+        info.textContent=jenis==='foto'?'Belum ada foto.':'Belum ada video. Maksimal 15 MB.';
+        continue;
+      }
+      try {
+        const nama=dnDokumen.nama(dn,jenis,file);
+        const title=document.createElement('strong');
+        title.textContent=nama;
+        const size=document.createElement('small');
+        const ukuran=file.size<1048576 ? Math.ceil(file.size/1024)+' KB'
+          : (file.size/1048576).toLocaleString('id-ID',{maximumFractionDigits:2})+' MB';
+        size.textContent=ukuran+
+          (jenis==='foto'?' sebelum kompresi':'');
+        info.append('Akan disimpan sebagai',title,size);
+      } catch(err) {info.textContent=err.message;}
+    }
+  }
+
   function previewDatangFoto(input) {
-    const file = input?.files?.[0];
-    const preview = byId("datangFotoPreview");
-    const info = byId("datangFotoInfo");
-    if (!file) {
-      if (preview) preview.style.display = "none";
-      if (info) info.textContent = "Belum ada foto.";
-      return;
+    const preview=byId('datangFotoPreview');
+    if(preview.src.startsWith('blob:')) URL.revokeObjectURL(preview.src);
+    preview.removeAttribute('src');
+    preview.style.display='none';
+    const file=input.files?.[0];
+    if(file && !file.type.startsWith('image/')){
+      input.value='';
+      alert('File foto tidak valid.');
+    }else if(file){
+      preview.src=URL.createObjectURL(file);
+      preview.style.display='block';
     }
-    if (!file.type.startsWith("image/")) {
-      input.value = "";
-      alert("File foto tidak valid.");
-      return;
-    }
-    if (info) info.textContent = `${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
-    if (preview) {
-      preview.src = URL.createObjectURL(file);
-      preview.style.display = "block";
-    }
+    perbaruiNamaDn();
   }
 
   function showDatangVideoInfo(input) {
-    const file = input?.files?.[0];
-    const info = byId("datangVideoInfo");
-    if (!file) {
-      if (info) info.textContent = "Belum ada video. Maksimal 15 MB.";
-      return;
+    const file=input.files?.[0];
+    if (file) {
+      try {dnDokumen.cekVideo(file);}
+      catch(err){input.value='';alert(err.message);}
     }
-    if (!file.type.startsWith("video/")) {
-      input.value = "";
-      alert("File video tidak valid.");
-      return;
-    }
-    if (file.size > 15 * 1024 * 1024) {
-      input.value = "";
-      if (info) info.textContent = "Video terlalu besar. Maksimal 15 MB.";
-      alert("Ukuran video maksimal 15 MB.");
-      return;
-    }
-    if (info) info.textContent = `${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+    perbaruiNamaDn();
   }
 
-  function compressDatangPhoto(file) {
+  function compressDatangPhoto(file,filename) {
     return new Promise((resolve, reject) => {
       if (!file) return resolve(null);
       const img = new Image();
@@ -6838,7 +7138,7 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           canvas.toBlob(blob => {
             if (!blob) return reject(new Error("Foto gagal diproses."));
-            const out = new File([blob], `foto_datang_${Date.now()}.jpg`, { type: "image/jpeg" });
+            const out = new File([blob], filename, { type: "image/jpeg" });
             if(out.size>5*1024*1024)reject(new Error('Foto terlalu besar setelah kompresi.'));
             else resolve(out);
           }, "image/jpeg", 0.78);
@@ -6853,15 +7153,20 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
 
   async function handleDatangBarangSubmit(e) {
     e.preventDefault();
-    const btn = byId("btnSubmitDatang");
-    if (btn) { btn.disabled = true; btn.innerText = "MENYIMPAN..."; }
+    const form=e.currentTarget, btn=byId("btnSubmitDatang");
+    if(btn.disabled || !form.reportValidity())return;
+    btn.disabled=true;
+    btn.innerText="Menyimpan…";
+    form.inert=true;
 
     try {
       const fotoFile = byId("datangFoto")?.files?.[0] || null;
       const videoFile = byId("datangVideo")?.files?.[0] || null;
-      const foto = fotoFile ? await compressDatangPhoto(fotoFile) : null;
-      if(videoFile&&videoFile.size>15*1024*1024)throw new Error('Ukuran video maksimal 15 MB.');
-      const video = videoFile;
+      const noDn=byId("datangNoDn").value.trim();
+      if(!noDn)throw new Error('Isi No. DN terlebih dahulu.');
+      if(videoFile)dnDokumen.cekVideo(videoFile);
+      const foto=fotoFile ? await compressDatangPhoto(fotoFile,dnDokumen.nama(noDn,'foto',fotoFile)) : null;
+      const video=videoFile;
 
       const payload = {
         tanggal: byId("datangTanggal")?.value || "",
@@ -6870,7 +7175,7 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
         branch: byId("datangBranch")?.value.trim() || "",
         regional: byId("datangRegional")?.value.trim() || "",
         noSto: byId("datangNoSto")?.value.trim() || "",
-        noDn: byId("datangNoDn")?.value.trim() || "",
+        noDn,
         kondisiKoli: byId("datangKondisiKoli")?.value || "NORMAL",
         noInbound: byId("datangInbound")?.value.trim() || "",
         totalQty: Number(byId("datangTotalQty")?.value) || 0,
@@ -6885,28 +7190,24 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
         video: video
       };
 
-      runServer("saveDatangBarang", [payload], function(res) {
-        if (res?.success) {
-          showSuccessNotification(res.message || "Data Datang Barang berhasil disimpan!");
-          byId("formDatangBarang")?.reset();
-          const dateInput = byId("datangTanggal");
-          if (dateInput) dateInput.value = new Date().toISOString().slice(0,10);
-          const preview = byId("datangFotoPreview");
-          if (preview) { preview.removeAttribute("src"); preview.style.display = "none"; }
-          if (byId("datangFotoInfo")) byId("datangFotoInfo").textContent = "Belum ada foto.";
-          if (byId("datangVideoInfo")) byId("datangVideoInfo").textContent = "Belum ada video. Maksimal 15 MB.";
-          loadDashboardData();
-        } else {
-          alert(res?.message || "Data Datang Barang gagal disimpan.");
-        }
-        if (btn) { btn.disabled = false; btn.innerText = "Simpan penerimaan"; }
-      }, function(err) {
-        alert("Gagal menyimpan Datang Barang: " + (err?.message || err));
-        if (btn) { btn.disabled = false; btn.innerText = "Simpan penerimaan"; }
-      });
-    } catch (err) {
-      alert(err?.message || err);
-      if (btn) { btn.disabled = false; btn.innerText = "Simpan penerimaan"; }
+      const res=await window.Meruya.call('saveDatangBarang',[payload]);
+      if(!res?.success)throw new Error(res?.message || 'Periksa isian dan simpan kembali.');
+      showSuccessNotification('Datang Barang · Site '+payload.site,[
+        ['doc','No. DN',noDn],
+        ['box','Jumlah barang',receiptNumber(payload.totalQty)+' pcs'],
+        ['clip','Lampiran',[foto && '1 foto',video && '1 video'].filter(Boolean).join(', ') || 'Tanpa lampiran']
+      ],3);
+      form.reset();
+      const dateInput=byId('datangTanggal');
+      if (dateInput) dateInput.value = new Date().toISOString().slice(0,10);
+      previewDatangFoto(byId('datangFoto'));
+      loadDashboardData();
+    } catch(err) {
+      alert("Gagal menyimpan Datang Barang. "+(err?.message || err));
+    } finally {
+      form.inert=false;
+      btn.disabled=false;
+      btn.innerText='Simpan penerimaan';
     }
   }
 
