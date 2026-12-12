@@ -2679,6 +2679,16 @@ input[name="inQty[]"] {
 #meruyaDesk .mf-form input[aria-invalid=true] {border-color:#a62b44!important}
 #meruyaDesk .mf-form .site-feedback:not(:empty) {display:block;margin-top:4px;color:#9b243e;font:500 .8rem/1.4 Inter,system-ui,sans-serif}
 #meruyaDesk .mf-form .site-retry {background:none;color:#782e4b;border:0;text-decoration:underline;font-weight:600;cursor:pointer;padding:6px 0}
+#meruyaDesk .mf-form .master-check {
+  grid-column:1/-1; min-width:0; display:flex; flex-wrap:wrap; gap:5px 10px;
+  align-items:center; padding:7px 10px; border-radius:9px;
+  background:#f0e8e8; color:#674d54; font:500 .83rem/1.45 Inter,system-ui,sans-serif;
+  overflow-wrap:anywhere;
+}
+#meruyaDesk .mf-form .master-check:empty {display:none}
+#meruyaDesk .mf-form .master-check[data-state="zero"] {background:#e4f4ed;color:#15543a}
+#meruyaDesk .mf-form .master-check[data-state="error"] {background:#fff1e8;color:#8c2e22}
+#meruyaDesk .mf-form .artikel-row-in .master-check button {width:auto!important;min-height:32px!important;padding:5px 12px!important;font-size:.82rem!important}
 #meruyaDesk .mf-form .sku-bin-status {grid-column:1/-1;display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;min-width:0;padding-top:8px;border-top:1px solid #e5d5d6;color:#533942;font-size:.86rem}
 #meruyaDesk .mf-form .sku-bin-values {display:inline-flex;flex-wrap:wrap;gap:6px;max-width:100%;overflow-wrap:anywhere}
 #meruyaDesk .mf-form .sku-bin-entry.bin-ok {color:#18523e;border-color:#add8c4;background:#eef8f4}
@@ -2898,7 +2908,7 @@ window.Meruya = (() => {
   async function save(kind,payload){
     const {foto,video,...data}=payload;
     const siteCode = String(data.kodeSite ?? data.site ?? '').trim();
-    if (!activeSite) throw new Error('Masuk dengan Site terlebih dahulu.');
+    if (!activeSite) throw new Error('Masuk dengan Kode Site terlebih dahulu.');
     if (!dashboardAllowed && kind !== 'retur') throw new Error('Site ini hanya dapat mengisi Retur / EA.');
     if (dashboardAllowed && kind !== 'retur') {
       const sourceId={datangBarang:'datangSite',customer:'coKodeSite',returIn:'inKodeSite'}[kind];
@@ -2968,24 +2978,32 @@ window.Meruya = (() => {
       return unwrap(await client.rpc('meruya_alokasi_lama',{p_id:id,p_revisi:Number(revisi)}));
     },
     async getSiteData(code){const r=await masterLookup('meruya_cari_site',{p_kode:code},'master_site','kode_site',code);return r?{success:true,namaSite:r.nama_site,branch:r.branch,regional:r.regional}:{success:false,message:'Site tidak ditemukan.'};},
-    async getArtikelData(code){const r=await masterLookup('meruya_cari_artikel',{p_sku:code},'master_artikel','sku',code);return r?{success:true,sku:r.sku,skuName:r.nama_artikel,harga:Number(r.harga)}:{success:false,message:'SKU belum ada di master artikel.'};},
+    async getArtikelData(code) {
+      const row=await masterLookup('meruya_cari_artikel',{p_sku:code},'master_artikel','sku',code);
+      if (!row) return {success:false,message:'SKU belum ada di MASTER ARTICLE.'};
+      const raw=row.harga;
+      const valid=(typeof raw==='number'||typeof raw==='string') && String(raw).trim()!=='' && Number.isFinite(Number(raw)) && Number(raw)>=0;
+      if (!valid) throw new Error('Harga di Loc Amount belum valid.');
+      if (!String(row.nama_artikel??'').trim()) throw new Error('Nama artikel belum diisi di MASTER ARTICLE.');
+      return {success:true,sku:String(row.sku),skuName:row.nama_artikel,harga:Number(raw)};
+    },
     async getBinStatus(code) {
       const sku = String(code).trim(), site = activeSite.kode_site;
       const request = client.rpc('meruya_bin_2310', {p_sku:sku,p_site:site});
       let timer;
       try {
         const response = await Promise.race([request,new Promise((_,reject)=>{
-          timer=setTimeout(()=>reject(new Error('Koneksi ke stok 2310 terlalu lama.')),12000);
+          timer=setTimeout(()=>reject(new Error('Pencarian stok terlalu lama.')),12000);
         })]);
         if (['PGRST202','42883'].includes(response.error?.code) || response.status===404) {
-          throw new Error('Fungsi bin 2310 belum tersedia. Jalankan SQL Bin 2310 v2 di Supabase.');
+          throw new Error('Fungsi bin belum tersedia. Jalankan SQL akses bin terbaru di Supabase.');
         }
         if (response.error?.code==='42501') throw new Error('Sesi site tidak sesuai. Keluar dan masuk kembali.');
-        if (response.error) throw new Error('Bin 2310 gagal dimuat. Periksa koneksi dan akses site.');
+        if (response.error) throw new Error('Bin Status gagal dimuat. Periksa koneksi dan akses site.');
         const r = response.data;
         if (r?.sumber!=='2310' || r.kode_site!==site || r.sku!==sku || !Array.isArray(r.bins) ||
             r.bins.some(b=>!b?.bin || !b.zone || !Number.isSafeInteger(b.available) || b.available<0)) {
-          throw new Error('Data bin tidak sesuai. Periksa versi SQL Bin 2310 v2.');
+          throw new Error('Data bin tidak sesuai. Periksa versi SQL akses bin.');
         }
         return r.bins;
       } finally { clearTimeout(timer); }
@@ -3216,18 +3234,18 @@ window.Meruya = (() => {
 })();
 </script>
 <style>
-  #accessGate .access-card,
-  #accessGate input,
-  #accessGate button{
-    text-align: center;
-  }
-  </style>
+#accessGate .access-card,
+#accessGate input,
+#accessGate button {
+  text-align: center;
+}
+</style>
 </head>
 <body class="app-body meruya-locked" data-desk="on">
 <main id="accessGate">
   <section class="access-card" aria-labelledby="accessTitle">
     <div class="access-brand">2310 - Eiger Meruya <span>Eigerindo MPI</span></div>
-    <h1 id="accessTitle">Masuk Dengan Kode Site</h1>
+    <h1 id="accessTitle">Masuk dengan Kode Site</h1>
     <form id="connectProject" hidden>
       <h2>Hubungkan proyek Supabase</h2>
       <label for="projectUrl">Project URL</label><input id="projectUrl" type="url" placeholder="https://proyek.supabase.co" required>
@@ -3283,7 +3301,7 @@ window.Meruya = (() => {
                 </div>
               </div>
 
-              <p id="infoBinSite" hidden>Saat retur disimpan, stok Meruya 2310 dialokasikan untuk toko kamu.</p>
+              <p id="infoBinSite" hidden>Saat retur disimpan, stok Meruya dialokasikan untuk toko kamu.</p>
               <div id="hasilBinRetur" role="status" aria-live="polite"></div>
               <div id="artikelListContainer" class="space-y-3"></div>
 
@@ -5386,11 +5404,11 @@ function renderDashboardReturIn(records) {
         entry.textContent=msg;target.append(entry);
       };
       if(pool.some(b=>!Number.isFinite(b.left))){
-        label('Pasang pembaruan SQL stok 2310 terlebih dahulu.','bin-kurang');continue;
+        label('Pasang pembaruan SQL stok terlebih dahulu.','bin-kurang');continue;
       }
       const total=pool.reduce((sum,b)=>sum+b.left,0);
       if(!total){
-        label(pool.length ? 'Tersedia 0 pcs di 2310.' : 'SKU belum memiliki bin Warehouse atau Area di 2310.','bin-kurang');
+        label(pool.length ? 'Tersedia 0 pcs.' : 'SKU belum memiliki bin Warehouse atau Area.','bin-kurang');
         for(const b of pool) label([b.zone,b.bin,b.status||'Status belum diisi'].filter(Boolean).join(' · '));
         continue;
       }
@@ -5413,14 +5431,13 @@ function renderDashboardReturIn(records) {
   }
 
   function lookupArticleRow(input) {
-    const row = input.closest('.artikel-row, .artikel-row-in');
+    const row = input.closest('.artikel-row');
     if (!row) return;
     const sku = input.value.trim();
-    const name = row.querySelector('[name="skuName[]"], [name="inSkuName[]"]');
-    const price = row.querySelector('[name="hargaSatuan[]"], [name="inHargaSatuan[]"]');
+    const name = row.querySelector('[name="skuName[]"]');
+    const price = row.querySelector('[name="hargaSatuan[]"]');
     const bins = row.querySelector('.sku-bin-values');
-    const refreshTotal = () => row.classList.contains('artikel-row')
-      ? calculateRowTotal(input) : calculateIncomingTotal(input.form);
+    const refreshTotal = () => calculateRowTotal(input);
 
     clearTimeout(rowTimers.get(input));
     rowTimers.delete(input);
@@ -5460,7 +5477,7 @@ function renderDashboardReturIn(records) {
         retry.className = 'retry-bin';
         retry.textContent = 'Coba lagi';
         retry.onclick = () => lookupArticleRow(input);
-        bins.replaceChildren(error.message || 'Bin 2310 gagal dimuat.',retry);
+        bins.replaceChildren(error.message || 'Bin Status gagal dimuat.',retry);
       });
     }, 300);
     rowTimers.set(input, timer);
@@ -5498,18 +5515,103 @@ function renderDashboardReturIn(records) {
   }
 
   // ==========================================
-  // RETUR IN - ITEM
-  // ==========================================
+  // Retur In dan Customer Order. Nilai 0 adalah harga sah, bukan penanda SKU kosong.
+  // Simpan hasil di memori per baris agar isian lama tidak ikut terkirim.
+  const incomingMaster = new WeakMap();
+  const cleanArticleCode = code => code.trim().replace(/^0+(?=\d+$)/,'');
+  let incomingRowIndex=0;
+  function lookupIncomingArticle(input) {
+    const row=input.closest('.artikel-row-in'), form=input.form;
+    const name=row.querySelector('.in-sku-name'), price=row.querySelector('.in-harga-satuan');
+    const hint=row.querySelector('.master-check');
+    const sku=input.value.trim();
+    clearTimeout(rowTimers.get(input));
+    rowTimers.delete(input);
+    incomingMaster.delete(row);
+    name.value='';
+    name.title='';
+    name.placeholder=sku?'Mencari artikel…':'Otomatis terisi…';
+    price.value='';
+    hint.replaceChildren();
+    hint.dataset.state='';
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-busy');
+    input.setCustomValidity('');
+    calculateIncomingTotal(form);
+    const fail=(message,canRetry=false)=>{
+      name.placeholder='Belum terverifikasi';
+      input.setCustomValidity(message);
+      input.setAttribute('aria-invalid','true');
+      input.removeAttribute('aria-busy');
+      hint.dataset.state='error';
+      hint.textContent=message;
+      if(canRetry){
+        const b=document.createElement('button');
+        b.type='button';
+        b.textContent='Coba lagi';
+        b.onclick=()=>lookupIncomingArticle(input);
+        hint.append(b);
+      }
+    };
+    if(!sku){
+      if(input.value)fail('Masukkan nomor SKU.');
+      return;
+    }
+    input.setAttribute('aria-busy','true');
+    input.setCustomValidity('Tunggu sampai artikel ditemukan.');
+    const current=()=>input.isConnected && rowTimers.get(input)===timer && input.value.trim()===sku;
+    const timer=setTimeout(async()=>{
+      if(!current())return;
+      let timeout;
+      try {
+        const result=await Promise.race([
+          window.Meruya.call('getArtikelData',[sku]),
+          new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('timeout')),12000)})
+        ]);
+        if(!current())return;
+        if(!result?.success || cleanArticleCode(result.sku)!==cleanArticleCode(sku)){
+          fail('SKU '+sku+' tidak ditemukan di MASTER ARTICLE. Periksa kembali seluruh digit SKU.',true);
+          return;
+        }
+        incomingMaster.set(row,{code:sku,name:result.skuName,price:result.harga});
+        name.value=result.skuName;
+        name.title=result.skuName;
+        price.value=String(result.harga);
+        input.setCustomValidity('');
+        input.removeAttribute('aria-busy');
+        if(result.harga===0){
+          hint.dataset.state='zero';
+          hint.textContent='Harga di MASTER ARTICLE Rp 0. Artikel ini bisa disimpan.';
+        }
+        calculateIncomingTotal(form);
+      } catch(error) {
+        if(!current())return;
+        const detail=String(error?.message||'');
+        if(/berbeda antarbaris/i.test(detail)){
+          fail('SKU '+sku+' memiliki beberapa nama atau harga berbeda di MASTER ARTICLE. Periksa data master.',true);
+        } else if(/Loc Amount|Harga artikel|harga kosong/i.test(detail)){
+          fail('Harga SKU '+sku+' kosong atau tidak valid. Periksa Loc Amount di MASTER ARTICLE.',true);
+        } else if(/Nama artikel belum/i.test(detail)){
+          fail('Nama SKU '+sku+' belum diisi di MASTER ARTICLE.',true);
+        } else {
+          fail('MASTER ARTICLE belum bisa dibaca. Periksa koneksi atau masuk kembali.',true);
+        }
+      } finally { clearTimeout(timeout); }
+    },300);
+    rowTimers.set(input,timer);
+  }
+
   function addIncomingRow(form) {
     const container = form.querySelector('[data-incoming-rows]');
     if (!container) return;
 
+    const key='incoming-'+(++incomingRowIndex);
     const rowHtml = `
       <div class="artikel-row-in grid grid-cols-1 md:grid-cols-12 gap-3 items-center bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
 
         <div class="md:col-span-3">
           <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">No. SKU</label>
-          <input type="text" name="inSku[]" oninput="lookupArticleRow(this)"
+          <input type="text" name="inSku[]" oninput="lookupIncomingArticle(this)" aria-describedby="${key}-status" autocomplete="off"
             placeholder="Masukkan SKU" required
             class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold">
         </div>
@@ -5529,7 +5631,7 @@ function renderDashboardReturIn(records) {
 
         <div class="md:col-span-2">
           <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Subtotal</label>
-          <input type="hidden" class="in-harga-satuan" name="inHargaSatuan[]" value="0">
+          <input type="hidden" class="in-harga-satuan" name="inHargaSatuan[]" value="">
           <input type="text" class="in-subtotal-formatted w-full px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-xs text-right"
             readonly value="Rp 0">
         </div>
@@ -5538,6 +5640,7 @@ function renderDashboardReturIn(records) {
           <button type="button" aria-label="Hapus artikel" onclick="removeIncomingRow(this)"
             class="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition font-bold text-base">&times;</button>
         </div>
+        <section class="master-check" id="${key}-status" role="status" aria-live="polite"></section>
       </div>
     `;
 
@@ -5553,21 +5656,21 @@ function renderDashboardReturIn(records) {
   }
 
   function calculateIncomingTotal(form) {
-    let grandTotal = 0;
-
-    form.querySelectorAll(".artikel-row-in").forEach(row => {
-      const qty = Number(row.querySelector(".in-qty")?.value) || 0;
-      const harga = Number(row.querySelector(".in-harga-satuan")?.value) || 0;
-      const subtotal = qty * harga;
-
-      const subtotalElem = row.querySelector(".in-subtotal-formatted");
-      if (subtotalElem) subtotalElem.value = formatRupiah(subtotal);
-
-      grandTotal += subtotal;
+    let grandTotal=0, complete=true;
+    form.querySelectorAll('.artikel-row-in').forEach(row=>{
+      const data=incomingMaster.get(row);
+      const qty=Number(row.querySelector('.in-qty').value);
+      const out=row.querySelector('.in-subtotal-formatted');
+      if(!data || data.code!==row.querySelector('[name="inSku[]"]').value.trim() || !Number.isSafeInteger(qty) || qty<=0){
+        out.value='—';
+        complete=false;
+        return;
+      }
+      const subtotal=qty*data.price;
+      out.value=formatRupiah(subtotal);
+      grandTotal+=subtotal;
     });
-
-    const grandElem = form.elements.namedItem("total");
-    if (grandElem) grandElem.value = formatRupiah(grandTotal);
+    form.elements.namedItem('total').value=complete?formatRupiah(grandTotal):'—';
   }
 
   // ==========================================
@@ -5882,7 +5985,7 @@ function renderDashboardReturIn(records) {
     const rows = Array.from(byId("artikelListContainer").querySelectorAll(".artikel-row"));
     const unchecked=rows.find(row=>row.querySelector('[name="sku[]"]').value.trim() && !binData.has(row));
     if(unchecked){
-      alert('Tunggu Bin Status 2310 atau tekan Coba lagi pada SKU yang gagal dimuat.');
+      alert('Tunggu Bin Status atau tekan Coba lagi pada SKU yang gagal dimuat.');
       unchecked.scrollIntoView({block:'center'});
       if(btn){btn.disabled=false;btn.innerText='Simpan retur';}
       return;
@@ -5983,15 +6086,19 @@ function renderDashboardReturIn(records) {
     const button = form.querySelector('button[type="submit"]');
     if (button.disabled || !form.reportValidity()) return;
     const field = key => form.elements.namedItem(key)?.value.trim() || '';
-    const items = [...form.querySelectorAll('.artikel-row-in')].map(row => {
-      const read = name => row.querySelector('[name="' + name + '[]"]').value.trim();
-      const qty = Number(read('inQty')), harga = Number(read('inHargaSatuan'));
-      return {noSku: read('inSku'), skuName: read('inSkuName'), qty, harga, subtotal: qty * harga};
-    });
-    if (!items.length || items.some(item => !item.noSku || !item.skuName)) {
-      alert('Periksa SKU dan tunggu sampai semua nama artikel terisi.');
-      return;
+    const items=[];
+    for(const row of form.querySelectorAll('.artikel-row-in')){
+      const input=row.querySelector('[name="inSku[]"]'), data=incomingMaster.get(row);
+      const qty=Number(row.querySelector('.in-qty').value);
+      if(!data || data.code!==input.value.trim() || !Number.isFinite(data.price) || data.price<0){
+        input.focus();
+        alert('Periksa nomor SKU dan tunggu sampai nama artikel terisi.');
+        return;
+      }
+      if(!Number.isSafeInteger(qty)||qty<1){alert('Isi Qty dengan bilangan bulat positif.');return;}
+      items.push({noSku:data.code,skuName:data.name,qty,harga:data.price,subtotal:qty*data.price});
     }
+    if(!items.length){alert('Isi minimal satu artikel.');return;}
     const payload = {
       kodeSite: field('kodeSite'), namaSite: field('namaSite'),
       noSto: field('noSto') || '-', inbound: field('inbound') || '-',
