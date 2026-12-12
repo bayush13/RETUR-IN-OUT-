@@ -4690,18 +4690,37 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
 .op-value{text-align:right;font-variant-numeric:tabular-nums}
 .op-bar{display:flex;height:9px;border-radius:5px;overflow:hidden;background:#eaf0fa}
 .op-bar i{background:#073098}.op-bar i+i{background:#5ea5ff}
-.metric-grid{display:grid;gap:0;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff;border:1px solid var(--edge);border-radius:16px;box-shadow:var(--shade);margin:16px 0;padding:6px 0}
-.metric-grid .metric{border:0;border-radius:0;background:transparent;box-shadow:none;gap:4px;min-height:0;padding:12px clamp(14px,1.6vw,28px);transition:background .18s;min-width:0}
-.metric-grid .metric+.metric{border-left:1px solid #e6edf7}
-.metric-grid .metric:hover{transform:none;background:#f5f9ff}
-.metric:focus-visible{outline-offset:-3px}
-.op-mtitle{color:#3f5677;font-size:13px;line-height:20px;display:flex;gap:7px;align-items:center;font-weight:600}
-.op-mtitle svg{color:var(--series)}
-.op-mqty{color:var(--muted);font-size:12px;line-height:1.4;overflow-wrap:anywhere}
-.op-mqty strong{color:var(--ink);font-size:28px;font-weight:680}
-.op-mnote{color:#385275;font-size:13px;font-weight:550;overflow-wrap:anywhere}
-.op-mcount{position:absolute;right:16px;top:45%;font-size:11px;color:#526786}
-@media(max-width:1250px){.op-mcount{display:none}}
+.metric-grid .metric{min-width:0;align-items:flex-start}
+.metric-grid .metric strong{max-width:100%;overflow-wrap:anywhere}
+.metric-grid .metric small{line-height:1.3}
+.metric-grid .metric .metric-caption{font-size:11.5px}
+.metric-grid .metric:focus-visible{outline-offset:2px}
+.daily-heading{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;min-width:0}
+#opDay{display:inline-flex;gap:6px;align-items:center;font-size:13px;line-height:1.5;color:#526783;font-weight:500;white-space:nowrap}
+#opDay svg,#opDay b{color:#073098}
+#opDay b{font-weight:650}
+#opDay span{color:#607799}
+#opLatest .op-head{min-height:54px}
+#dashboardAnalytics{scroll-margin-top:calc(var(--bar-h,88px) + 12px)}
+@container (max-width:680px){
+ #opLatest .op-head{padding:15px 14px 6px;align-items:flex-start;flex-wrap:nowrap}
+ .daily-heading{display:grid;gap:4px}
+ #opDay{font-size:12px;gap:5px}
+ #opLatest .op-head .op-link{min-height:27px}
+}
+@container (max-width:480px){
+ #opLatest .op-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 4px;align-items:center}
+ .daily-heading{display:contents}
+ #opDay{grid-column:1/-1;grid-row:2}
+ #opLatest .op-head .op-link{grid-column:2;grid-row:1;font-size:11.5px;gap:0}
+ #opLatest .op-head h2{font-size:clamp(16px,5cqi,18px)}
+}
+@media(max-width:690px){
+ .metric-grid .metric{padding:13px;min-height:130px}
+ .metric-grid .metric .labelrow{margin-bottom:9px}
+ .metric-grid .metric .spark{display:block;right:10px;bottom:10px;width:30%;height:20px}
+ #dashboardAnalytics{scroll-margin-top:82px}
+}
 @media(min-width:951px){
  .shell.is-compact .rail{padding-top:18px}
  .shell.is-compact .rail .wordmark{flex-direction:column;gap:16px;padding-bottom:13px}
@@ -4784,15 +4803,6 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
  .op-list tr.op-entry{column-gap:4px;padding-inline:11px}
  .op-list.cat-all .op-entry>td.op-time{display:block}
  .op-list .op-store small{margin-left:4px}
-}
-@media(max-width:690px){
- .metric-grid{grid-template-columns:1fr 1fr;padding:0;margin:12px 0}
- .metric-grid .metric{padding:12px;gap:2px}
- .metric-grid .metric:nth-child(3){border-left:0}
- .metric-grid .metric:nth-child(n+3){border-top:1px solid #e6edf7}
- .op-mtitle{font-size:12px;gap:5px}
- .op-mqty strong{font-size:23px}
- .op-mnote{font-size:12px}
 }
 @container (min-width:681px){
  .op-list .op-entry>td:first-child,.op-list thead th:first-child{padding-left:var(--g)}
@@ -4887,12 +4897,12 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     'customer-done':{panel:'tabCustomerOrderDone',load:()=>initializeCustomerOrderDonePage()}
   };
   const pages=Object.fromEntries([...tabs,...formNav].map(([key,,text])=>[key,text]));
-  const state={page:'dashboard',range:'all',latest:-1,latestLimit:5,recap:-1,day:today,rows:[],ready:false,error:false,menu:false};
+  const state={page:'dashboard',range:'7',latest:-1,latestLimit:5,recap:-1,day:today,rows:[],ready:false,error:false,menu:false};
   const q=sel=>root.querySelector(sel);
   const nav=(key,im,title)=>'<button type="button" class="nav" data-go="'+key+'">'+icon(im)+'<span>'+title+'</span></button>';
   const node=document.createElement('div');
   node.className='stage';
-  node.innerHTML='<div class="shell"><aside class="rail" id="deskNav"><div class="wordmark"><span class="mpi-logo" role="img" aria-label="Eigerindo MPI"></span></div><span class="side-label">Workspace</span>'+tabs.map(v=>nav(...v)).join('')+('<span class="side-label">Operasional</span>'+(production?formNav:formNav.slice(0,4)).map(v=>nav(...v)).join(''))+'<div class="account"><span class="avatar" aria-hidden="true">EG</span><div><b>Eiger Meruya</b><small>'+(production?'Site 2310':'Pratinjau · Data contoh')+'</small></div></div></aside><main class="work"><div class="mobile-brand" role="banner"><button type="button" data-cmd="menu" aria-expanded="false" aria-controls="mobileMeruyaNav" aria-haspopup="dialog" aria-label="Buka menu">'+icon('menu')+'</button><span class="mpi-logo" role="img" aria-label="Eigerindo MPI"></span><span aria-hidden="true" class="avatar">EG</span></div><header class="top"><div><div class="breadcrumb">Meruya '+icon('chevron',11)+' <span id="crumb"></span></div><h1 id="title"></h1></div><button type="button" class="pill" id="operationHistory" hidden>'+icon('history',15)+'Riwayat</button><div class="top-right"><label><select id="range" aria-label="Periode laporan"><option value="7">7 hari terakhir</option><option value="30">30 hari terakhir</option><option value="all">Semua periode</option></select></label><button type="button" class="op-refresh" aria-label="Muat ulang transaksi" title="Muat ulang transaksi" data-cmd="refresh">'+icon('refresh',17)+'<span>Perbarui</span></button><button type="button" class="pill dark" data-go="form-retur">'+icon('plus',15)+'Input Data</button></div></header><div id="status" aria-live="polite"></div><div id="view"></div><div id="operational" hidden><slot id="operationContent" name="inactive"></slot><slot id="operationSummary" name="inactive-summary"></slot></div></main></div>';
+  node.innerHTML='<div class="shell"><aside class="rail" id="deskNav"><div class="wordmark"><span class="mpi-logo" role="img" aria-label="Eigerindo MPI"></span></div><span class="side-label">Workspace</span>'+tabs.map(v=>nav(...v)).join('')+('<span class="side-label">Operasional</span>'+(production?formNav:formNav.slice(0,4)).map(v=>nav(...v)).join(''))+'<div class="account"><span class="avatar" aria-hidden="true">EG</span><div><b>Eiger Meruya</b><small>'+(production?'Site 2310':'Pratinjau · Data contoh')+'</small></div></div></aside><main class="work"><div class="mobile-brand" role="banner"><button type="button" data-cmd="menu" aria-expanded="false" aria-controls="mobileMeruyaNav" aria-haspopup="dialog" aria-label="Buka menu">'+icon('menu')+'</button><span class="mpi-logo" role="img" aria-label="Eigerindo MPI"></span><span aria-hidden="true" class="avatar">EG</span></div><header class="top"><div><div class="breadcrumb">Meruya '+icon('chevron',11)+' <span id="crumb"></span></div><h1 id="title"></h1></div><button type="button" class="pill" id="operationHistory" hidden>'+icon('history',15)+'Riwayat</button><div class="top-right"><label><select id="range" aria-label="Periode ringkasan dan analitik" title="Periode ringkasan dan analitik"><option value="7">7 hari terakhir</option><option value="30">30 hari terakhir</option><option value="all">Semua periode</option></select></label><button type="button" class="op-refresh" aria-label="Muat ulang transaksi" title="Muat ulang transaksi" data-cmd="refresh">'+icon('refresh',17)+'<span>Perbarui</span></button><button type="button" class="pill dark" data-go="form-retur">'+icon('plus',15)+'Input Data</button></div></header><div id="status" aria-live="polite"></div><div id="view"></div><div id="operational" hidden><slot id="operationContent" name="inactive"></slot><slot id="operationSummary" name="inactive-summary"></slot></div></main></div>';
   root.append(node);
   q('.account').insertAdjacentHTML('beforeend','<button type="button" class="exit-app" data-cmd="logout"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m-1-8h12m-5-5 5 5-5 5"/></svg>Keluar</button>');
   q('.top').insertAdjacentHTML('afterbegin',lines());
@@ -4976,10 +4986,30 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
   sheet.addEventListener('close',()=>{if(!sheet.open)resetSheet()});
   mobile.addEventListener('change',e=>{if(!e.matches&&sheet.open)menu(false)});
 
-  function load(payload){
+  // Jam lokal pengguna dapat berbeda dari WIB. Pergantian tanggal mengikuti Jakarta.
+  let dayTimer;
+  function syncToday(){
     const now=calendarDate.format(new Date());
-    if(state.day===today)state.day=now;
+    if(now===today)return false;
     today=now;
+    state.day=now;
+    state.latestLimit=5;
+    return true;
+  }
+  function scheduleMidnight(){
+    clearTimeout(dayTimer);
+    const next=Date.parse(shift(today,1)+'T00:00:00+07:00');
+    dayTimer=setTimeout(checkNewDay,Math.max(100,next-Date.now()+60));
+  }
+  function checkNewDay(){
+    const changed=syncToday();
+    scheduleMidnight();
+    if(!changed||state.page!=='dashboard'||window.Meruya.siteMode)return;
+    draw();
+    if(production&&state.ready&&!state.loading)window.loadDashboardData();
+  }
+  function load(payload){
+    syncToday();
     const rows=[];
     cats.forEach((cat,k)=>{
       for(const row of payload?.[cat.key]?.records||[]){
@@ -4989,7 +5019,9 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
           const t=overviewParseDate(raw);
           if(t){const d=new Date(t);day=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
         }
-        rows.push({source:row,k,day,saved:Date.parse(row.dibuat||row.createdAt||row.timestamp||'')||0,qty:Number(k===3?row.totalQty:row.qty)||0,site:String(row.namaSite||row.kodeSite||row.site||'—'),article:String(row.skuName||row.noDn||row.noSto||'—'),ref:String(row.noSku||row.noDn||row.noSto||'—'),sort:typeof overviewParseDate==='function'?overviewParseDate(raw):Date.parse(raw)||0});
+        const saved=Date.parse(row.dibuat||row.createdAt||row.timestamp||'')||0;
+        const savedDay=saved?calendarDate.format(new Date(saved)):day;
+        rows.push({source:row,k,day,saved,savedDay,qty:Number(k===3?row.totalQty:row.qty)||0,site:String(row.namaSite||row.kodeSite||row.site||'—'),article:String(row.skuName||row.noDn||row.noSto||'—'),ref:String(row.noSku||row.noDn||row.noSto||'—'),sort:typeof overviewParseDate==='function'?overviewParseDate(raw):Date.parse(raw)||0});
       }
     });
     state.rows=rows.sort((a,b)=>b.day.localeCompare(a.day)||b.saved-a.saved||b.sort-a.sort||Number(b.source.rowNumber||0)-Number(a.source.rowNumber||0));
@@ -5021,7 +5053,7 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     const limits=datesInRange();
     return limits?state.rows.filter(r=>r.day>=limits.from&&r.day<=limits.to):state.rows;
   }
-  function period(){return state.range==='all'?'seluruh periode':state.range.includes('-')?monthLabel(state.range):state.range+' hari terakhir'}
+  function period(){return state.range==='7'?'7 hari terakhir':state.range==='all'?'seluruh periode':state.range.includes('-')?monthLabel(state.range):state.range+' hari terakhir'}
   const btn=(text,page,cls='pill')=>'<button type="button" class="'+cls+'" data-go="'+page+'">'+text+'</button>';
   const empty=msg=>'<div class="empty">'+msg+'</div>';
   const title=(head,sub,action='')=>'<div class="panelhead"><div><h3>'+head+'</h3><p class="meta">'+sub+'</p></div>'+action+'</div>';
@@ -5037,17 +5069,27 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
   function calendar(){
     const selected=state.day,start=shift(today,-6);
     const days=Array.from({length:7},(_,i)=>{const d=shift(start,i);return '<button type="button" data-day="'+d+'" aria-label="'+dateText(d,{weekday:'long',day:'numeric',month:'long'})+'" aria-pressed="'+(d===selected)+'" class="'+(d===selected?'on':'')+'"><small>'+dateText(d,{weekday:'short'}).slice(0,2)+'</small><b>'+Number(d.slice(-2))+'</b></button>'}).join('');
-    const a=group(state.rows.filter(r=>r.day===selected));
-    return '<section class="glass calendar" aria-label="Aktivitas harian"><div class="cal-title"><div class="day-no">'+selected.slice(-2)+'</div><div><strong>'+dateText(selected,{weekday:'long'})+'</strong><small>'+dateText(selected,{month:'long',year:'numeric'})+'</small></div>'+icon('calendar',19)+'</div><div class="week">'+days+'</div>'+cats.map((c,i)=>'<div class="dayrow">'+dot(c.color)+c.title+'<b>'+(state.ready?count.format(a[i])+' pcs':'—')+'</b></div>').join('')+'</section>';
+    const a=group(dailyRows());
+    return '<section class="glass calendar" aria-label="Tanggal penyimpanan transaksi"><div class="cal-title"><div class="day-no">'+selected.slice(-2)+'</div><div><strong>'+dateText(selected,{weekday:'long'})+'</strong><small>'+dateText(selected,{month:'long',year:'numeric'})+'</small></div>'+icon('calendar',19)+'</div><div class="week">'+days+'</div>'+cats.map((c,i)=>'<div class="dayrow">'+dot(c.color)+c.title+'<b>'+(state.ready?count.format(a[i])+' pcs':'—')+'</b></div>').join('')+'</section>';
+  }
+  function spark(values,color){
+    const peak=Math.max(1,...values);
+    const points=values.map((n,i)=>(2+9*i)+','+(24-18*n/peak)).join(' ');
+    return '<svg class="spark" aria-hidden="true" viewBox="0 0 58 28" fill="none"><polyline points="'+points+'" stroke="'+color+'" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>';
   }
   function metrics(rows){
+    const end=datesInRange()?.to||today;
+    const dates=Array.from({length:7},(_,i)=>shift(end>today?today:end,i-6));
     return '<section class="metric-grid" aria-label="Ringkasan transaksi">'+cats.map((c,k)=>{
       const items=rows.filter(r=>r.k===k);
-      const value=k<3?money(items.reduce((v,r)=>v+amount(r),0)):count.format(items.length)+' penerimaan';
-      return '<button type="button" class="metric" data-category="'+k+'"><span class="op-mtitle" style="--series:'+c.color+'">'+
-        icon(c.icon,17)+c.title+'</span><span class="op-mqty"><strong>'+(state.ready?count.format(sum(items)):'—')+'</strong> pcs</span>'+
-        '<span class="op-mnote">'+(state.ready?value:'Memuat…')+'</span>'+
-        (k<3&&state.ready?'<span class="op-mcount">'+count.format(items.length)+' entri</span>':'')+'</button>';
+      const value=money(items.reduce((v,r)=>v+amount(r),0));
+      const trend=dates.map(day=>sum(items.filter(r=>r.day===day)));
+      const detail=state.ready&&k<3?' · '+value:'';
+      return '<button type="button" class="metric'+(k===2?' accent':'')+'" data-category="'+k+'" title="'+escape(c.title+detail)+'">'+
+        '<span class="labelrow"><span class="circle">'+icon(c.icon,15)+'</span><span class="unit">PCS</span></span>'+
+        '<strong>'+(state.ready?count.format(sum(items)):'—')+'</strong><small>'+c.title+'</small>'+
+        '<span class="metric-caption">'+(state.ready?count.format(items.length)+' entri':'Memuat')+'</span>'+
+        spark(trend,k===2?'#ffffff':c.color)+'</button>';
     }).join('')+'</section>';
   }
   function buckets(rows){
@@ -5179,7 +5221,7 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
   }
   function transactionCells(r,all,i){
     const a=r.source,k=r.k;
-    const stamp=r.saved?calendarDate.format(new Date(r.saved)):r.day;
+    const stamp=r.savedDay;
     const date=stamp?dateText(stamp,{day:'numeric',month:'short',year:'numeric'}):'—';
     const time=r.saved?savedTime.format(new Date(r.saved))+' WIB':'';
     const small=v=>v?'<small>'+escape(v)+'</small>':'';
@@ -5215,23 +5257,33 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
       '<td class="op-toggle"><button type="button" aria-label="Rincian '+escape(kind+' '+r.ref)+'" aria-controls="opDetail'+i+'" aria-expanded="false">'+icon('chevron',17)+'</button></td></tr>'+
       '<tr class="op-detail" id="opDetail'+i+'" hidden><td colspan="'+(cells.length+1)+'"><dl>'+extra+'</dl></td></tr>';
   }
-  function latestPanel(rows){
+  // Tanggal simpan dalam WIB, terpisah dari periode laporan dan tanggal dokumen.
+  function dailyRows(){return state.rows.filter(r=>r.savedDay===state.day)}
+  function latestPanel(){
+    const rows=dailyRows();
+    const current=state.day===today;
+    const dayLabel=dateText(state.day,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    const dayTitle='<div class="daily-heading"><h2 id="opTitle">Transaksi Terbaru</h2>'+
+      '<time id="opDay" datetime="'+state.day+'" aria-live="polite">'+icon('calendar',15)+
+      (current?'<b>Hari ini</b><span>·</span>':'')+dayLabel+'</time></div>';
+
     const k=state.latest,all=k===-1;
     const list=(all?rows.slice():rows.filter(r=>r.k===k)).sort((a,b)=>
-      (b.saved||b.sort)-(a.saved||a.sort)||Number(b.source.rowNumber||0)-Number(a.source.rowNumber||0));
+      b.saved-a.saved||Number(b.source.rowNumber||0)-Number(a.source.rowNumber||0));
     const head=['Disimpan',...(all?['Jenis']:[]),'Site',k===3?'DN / STO':all?'Artikel / DN':'SKU / Artikel','Qty',
        ...(all?['Rincian']:k===0?['Bin','Jenis / Peminta']:k===1?['No. STO','Inbound']:k===2?['Pelanggan','No. WA']:['Ekspedisi','Inbound'])];
-    const action=all?'':'<button class="op-link" type="button" data-category="'+k+'">Lihat semua '+icon('chevron',14)+'</button>';
+    const action=current?(all?'':'<button class="op-link" type="button" data-category="'+k+'">Riwayat lengkap '+icon('chevron',14)+'</button>'):
+      '<button class="op-link" type="button" data-cmd="back-today">Hari ini '+icon('chevron',14)+'</button>';
     const max=state.latestLimit;
-    const more=all&&list.length>5?'<div class="op-more"><button class="op-link" type="button" data-cmd="show-latest">'+
+    const more=list.length>5?'<div class="op-more"><button class="op-link" type="button" data-cmd="show-latest">'+
        (max<list.length?'Tampilkan '+Math.min(5,list.length-max)+' lagi':'Tampilkan lebih sedikit')+'</button></div>':'';
-    return '<section class="glass op-card" id="opLatest" aria-labelledby="opTitle">'+
-      '<div class="op-head"><h2 id="opTitle">Transaksi Terbaru</h2>'+action+'</div>'+
+    return '<section class="glass op-card" id="opLatest" aria-labelledby="opTitle" aria-describedby="opDay">'+
+      '<div class="op-head">'+dayTitle+action+'</div>'+
       typeSelector('latest',k)+
       (list.length?'<table class="op-list cat-'+(all?'all':k)+'" aria-label="Transaksi terbaru · '+labelFor(k)+'"><thead><tr>'+
         head.map(t=>'<th scope="col">'+t+'</th>').join('')+'<th scope="col" aria-label="Rincian lengkap"></th></tr></thead><tbody>'+
         list.slice(0,max).map((r,i)=>transactionCells(r,all,i)).join('')+'</tbody></table>'+more:
-        empty(state.error?'Data belum tersedia.':!state.ready?'Memuat transaksi…':'Belum ada transaksi pada periode ini.'))+'</section>';
+        empty(state.error?'Data belum tersedia.':!state.ready?'Memuat transaksi…':'Belum ada transaksi'+(all?'':' '+labelFor(k))+(current?' hari ini.':' pada '+dayLabel+'.')))+'</section>';
   }
   function sitePanel(rows){
     const k=state.recap,bySite=new Map(),all=k===-1;
@@ -5260,11 +5312,12 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
       (body?'<ol>'+body+'</ol>':empty('Belum ada data site pada periode ini.'))+'</section>';
   }
   function dashboard(rows){
-    return latestPanel(rows)+metrics(rows)+'<div class="lead">'+hero(rows)+calendar()+'</div>'+
+    return '<div class="lead">'+hero(rows)+calendar()+'</div>'+metrics(rows)+latestPanel()+
       '<section class="dashboard-section" aria-labelledby="dashboardAnalytics"><h2 id="dashboardAnalytics" tabindex="-1">Analitik</h2>'+
       '<div class="lower">'+chart(rows)+distribution(rows)+'</div></section>'+sitePanel(rows);
   }
   function draw(){
+    syncToday();
     fitSidebar();
     const rows=filtered();
     const operation=operations[state.page];
@@ -5380,8 +5433,11 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     if(b.dataset.latest!==undefined||b.dataset.cmd==='show-latest'){
       const selected=b.dataset.latest;
       if(selected!==undefined){state.latest=Number(selected);state.latestLimit=5}
-      else {const n=filtered().length;state.latestLimit=state.latestLimit<n?state.latestLimit+5:5}
-      q('#opLatest').outerHTML=latestPanel(filtered());
+      else {
+        const n=dailyRows().filter(r=>state.latest===-1||r.k===state.latest).length;
+        state.latestLimit=state.latestLimit<n?state.latestLimit+5:5;
+      }
+      q('#opLatest').outerHTML=latestPanel();
       const target=selected!==undefined?'[data-latest="'+state.latest+'"]':'[data-cmd="show-latest"]';
       q(target)?.focus({preventScroll:true});
       return;
@@ -5408,10 +5464,18 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     }
     if(b.dataset.go)return go(b.dataset.go);
     if(b.dataset.category!==undefined){
-      if(state.page==='dashboard')historyState.filters[Number(b.dataset.category)]={...datesInRange()};
+      if(state.page==='dashboard')historyState.filters[Number(b.dataset.category)]=b.closest('#opLatest')?{}:{...datesInRange()};
       return go('activity',b.dataset.category);
     }
-    if(b.dataset.day){state.day=b.dataset.day;q('.calendar').outerHTML=calendar();q('[data-day="'+state.day+'"]').focus();return}
+    if(b.dataset.day||b.dataset.cmd==='back-today'){
+      const back=b.dataset.cmd==='back-today';
+      state.day=back?today:b.dataset.day;
+      state.latestLimit=5;
+      q('.calendar').outerHTML=calendar();
+      q('#opLatest').outerHTML=latestPanel();
+      const focus=back?'[data-latest="'+state.latest+'"]':'[data-day="'+state.day+'"]';
+      q(focus)?.focus({preventScroll:true});return;
+    }
     switch(b.dataset.cmd){case 'menu':menu(true);break;case 'close':menu(false);break;case 'more':{
       const previous=q('#historyRows .scroller');
       const left=previous.scrollLeft,top=previous.scrollTop;
@@ -5423,7 +5487,7 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     };case 'retry':state.error=false;draw();window.loadDashboardData();break}
   });
   root.addEventListener('change',e=>{
-    if(e.target.id==='range'){state.range=e.target.value;state.latestLimit=5;draw()}
+    if(e.target.id==='range'){state.range=e.target.value;draw()}
   });
   root.addEventListener('input',e=>{
     const name=e.target.dataset.hfilter;
@@ -5435,6 +5499,10 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     home:()=>go('dashboard'),error:()=>{state.loading=false;state.error=true;draw()}};
   draw();
   host.dataset.ready='true';
+  scheduleMidnight();
+  window.addEventListener('pageshow',checkNewDay);
+  window.addEventListener('focus',checkNewDay);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkNewDay()});
   
 })();
 </script><button id="meruyaReturn" type="button" onclick="openSidebarPage('dashboard')">Kembali ke dashboard</button>
