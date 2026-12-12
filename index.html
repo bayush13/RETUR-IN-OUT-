@@ -3215,12 +3215,19 @@ window.Meruya = (() => {
   return {init,call,logout,documentLink,get siteMode(){return !dashboardAllowed;}};
 })();
 </script>
+<style>
+  #accessGate .access-card,
+  #accessGate input,
+  #accessGate button{
+    text-aglign: center;
+  }
+  </style>
 </head>
 <body class="app-body meruya-locked" data-desk="on">
 <main id="accessGate">
   <section class="access-card" aria-labelledby="accessTitle">
-    <div class="access-brand">Meruya <span>Eigerindo MPI</span></div>
-    <h1 id="accessTitle">Ruang operasional</h1>
+    <div class="access-brand">2310 - Eiger Meruya <span>Eigerindo MPI</span></div>
+    <h1 id="accessTitle">Masukan Dengan Kode Site</h1>
     <form id="connectProject" hidden>
       <h2>Hubungkan proyek Supabase</h2>
       <label for="projectUrl">Project URL</label><input id="projectUrl" type="url" placeholder="https://proyek.supabase.co" required>
