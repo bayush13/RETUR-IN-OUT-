@@ -2898,7 +2898,7 @@ window.Meruya = (() => {
   async function save(kind,payload){
     const {foto,video,...data}=payload;
     const siteCode = String(data.kodeSite ?? data.site ?? '').trim();
-    if (!activeSite) throw new Error('Masuk dengan Kode Site terlebih dahulu.');
+    if (!activeSite) throw new Error('Masuk dengan Site terlebih dahulu.');
     if (!dashboardAllowed && kind !== 'retur') throw new Error('Site ini hanya dapat mengisi Retur / EA.');
     if (dashboardAllowed && kind !== 'retur') {
       const sourceId={datangBarang:'datangSite',customer:'coKodeSite',returIn:'inKodeSite'}[kind];
