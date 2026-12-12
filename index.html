@@ -2687,8 +2687,9 @@ input[name="inQty[]"] {
 #meruyaDesk #hasilBinRetur:not(:empty) {padding:10px 12px;border:1px solid #c9dacf;border-radius:12px;margin-bottom:12px;font:500 .87rem/1.55 Inter,system-ui,sans-serif;background:#f2f8f3;color:#23523d;overflow-wrap:anywhere;max-height:175px;overflow:auto}
 #meruyaDesk .mf-form .sku-bin-entry {border-radius:8px;background:#fff9f4;border:1px solid #e5d5d6;padding:2px 8px}
 #meruyaDesk .mf-form :is(.artikel-row,.artikel-row-in) button {width:40px;padding:0!important;font-size:1rem!important}
+#meruyaDesk .mf-form .artikel-row .sku-bin-status button.retry-bin {width:auto!important;padding:4px 10px!important;min-height:32px;font-size:.84rem!important}
 #meruyaDesk .mf-form .mf-total {display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #decbcc;padding:14px 0 0;margin-top:14px!important;color:#593b49;font-weight:600}
-#meruyaDesk .mf-form .mf-total :is(#grandTotalFormatted,#inGrandTotalFormatted) {width:auto;max-width:55%;min-height:0;text-align:right;font:700 1.18rem/1.35 Inter,system-ui,sans-serif!important;letter-spacing:-.03em;background:transparent!important;border:0!important;padding:0!important;color:var(--mf-berry)!important;box-shadow:none!important;font-variant-numeric:tabular-nums}
+#meruyaDesk .mf-form .mf-total :is(#grandTotalFormatted,#inGrandTotalFormatted,#coGrandTotalFormatted) {width:auto;max-width:55%;min-height:0;text-align:right;font:700 1.18rem/1.35 Inter,system-ui,sans-serif!important;letter-spacing:-.03em;background:transparent!important;border:0!important;padding:0!important;color:var(--mf-berry)!important;box-shadow:none!important;font-variant-numeric:tabular-nums}
 #meruyaDesk .mf-form .mf-section p,.mf-form .datang-file-info {color:var(--mf-muted)!important;font:450 .82rem/1.5 Inter,system-ui,sans-serif!important;margin:0}
 #meruyaDesk .mf-form .mf-doc-fields {margin:14px 0 0!important}
 #meruyaDesk .mf-form .datang-upload-box {padding:12px!important;border:1px dashed #c999ab!important;border-radius:12px!important;background:#faf1ee!important;min-width:0}
@@ -2711,7 +2712,7 @@ input[name="inQty[]"] {
   #meruyaDesk .mf-form .mf-actions button {width:100%}
 }
 @media(max-width:470px){
-  #meruyaDesk .mf-form .mf-fields > div:has(#datangNamaSite,#inKodeSite,#inNamaSite,#returNamaSite) {grid-column:1/-1}
+  #meruyaDesk .mf-form .mf-fields > div:has(#datangNamaSite,#inKodeSite,#inNamaSite,#coKodeSite,#coNamaSite,#returNamaSite) {grid-column:1/-1}
   #meruyaDesk .mf-form .mf-toolbar {align-items:flex-start}
 }
 @media(max-width:350px){
@@ -2900,19 +2901,13 @@ window.Meruya = (() => {
     if (!activeSite) throw new Error('Masuk dengan Kode Site terlebih dahulu.');
     if (!dashboardAllowed && kind !== 'retur') throw new Error('Site ini hanya dapat mengisi Retur / EA.');
     if (dashboardAllowed && kind !== 'retur') {
-      const sourceId=kind==='datangBarang'?'datangSite':'inKodeSite';
+      const sourceId={datangBarang:'datangSite',customer:'coKodeSite',returIn:'inKodeSite'}[kind];
       if (!siteCode || siteCode===dashboardSite || verifiedSources.get(sourceId)!==siteCode ||
           $(sourceId).value.trim()!==siteCode) {
         throw new Error('Ketik kode site asal selain 2310 dan tunggu sampai nama toko terisi.');
       }
     } else if (siteCode !== activeSite.kode_site) {
       throw new Error('Kode Site berbeda dari sesi toko.');
-    }
-    if(kind==='retur' && !dashboardAllowed){
-      const check=await client.rpc('meruya_hasil_bin',{p_request:null});
-      if(check.error) throw new Error(check.error.code==='PGRST202'
-        ? 'Pasang SQL Akses Bin Site di Supabase lalu muat ulang halaman.'
-        : check.error.message||'Gagal memeriksa akses retur.');
     }
     const files={foto,video};
     // Keep the same UUID on a retry with identical contents, including attachments.
@@ -2975,7 +2970,25 @@ window.Meruya = (() => {
     async getSiteData(code){const r=await masterLookup('meruya_cari_site',{p_kode:code},'master_site','kode_site',code);return r?{success:true,namaSite:r.nama_site,branch:r.branch,regional:r.regional}:{success:false,message:'Site tidak ditemukan.'};},
     async getArtikelData(code){const r=await masterLookup('meruya_cari_artikel',{p_sku:code},'master_artikel','sku',code);return r?{success:true,sku:r.sku,skuName:r.nama_artikel,harga:Number(r.harga)}:{success:false,message:'SKU belum ada di master artikel.'};},
     async getBinStatus(code) {
-      return unwrap(await client.rpc('meruya_bin_status', {p_sku: String(code).trim()}));
+      const sku = String(code).trim(), site = activeSite.kode_site;
+      const request = client.rpc('meruya_bin_2310', {p_sku:sku,p_site:site});
+      let timer;
+      try {
+        const response = await Promise.race([request,new Promise((_,reject)=>{
+          timer=setTimeout(()=>reject(new Error('Koneksi ke stok 2310 terlalu lama.')),12000);
+        })]);
+        if (['PGRST202','42883'].includes(response.error?.code) || response.status===404) {
+          throw new Error('Fungsi bin 2310 belum tersedia. Jalankan SQL Bin 2310 v2 di Supabase.');
+        }
+        if (response.error?.code==='42501') throw new Error('Sesi site tidak sesuai. Keluar dan masuk kembali.');
+        if (response.error) throw new Error('Bin 2310 gagal dimuat. Periksa koneksi dan akses site.');
+        const r = response.data;
+        if (r?.sumber!=='2310' || r.kode_site!==site || r.sku!==sku || !Array.isArray(r.bins) ||
+            r.bins.some(b=>!b?.bin || !b.zone || !Number.isSafeInteger(b.available) || b.available<0)) {
+          throw new Error('Data bin tidak sesuai. Periksa versi SQL Bin 2310 v2.');
+        }
+        return r.bins;
+      } finally { clearTimeout(timer); }
     },
     addRecord:d=>save('retur',d),addReturIn:d=>save('returIn',d),addCustomerOrder:d=>save('customer',d),saveDatangBarang:d=>save('datangBarang',d),
     getPendingStoInboundAllSites:()=>workList('inbound'),getPendingStoInboundBySite:s=>workList('inbound',s),findStoInboundCandidates:d=>workList('inbound',d?.kodeSite),
@@ -3001,8 +3014,7 @@ window.Meruya = (() => {
     }
   }
 
-  // Kedua formulir memeriksa kode yang diketik langsung di master site.
-  // Satu kolom dipakai bersama oleh Retur In dan Customer Order.
+  // Setiap formulir punya validasi, nomor permintaan, dan hasil pencarian sendiri.
   const verifiedSources = new Map();
   function bindSourceCode(id, fields) {
     const input=$(id), name=$(Object.keys(fields)[0]);
@@ -3096,12 +3108,13 @@ window.Meruya = (() => {
     fixedFields(site,{returKodeSite:'kode_site',returNamaSite:'nama_site',returBranch:'branch',returRegional:'regional'});
     if(dashboardAllowed){
       bindSourceCode('inKodeSite',{inNamaSite:'namaSite'});
+      bindSourceCode('coKodeSite',{coNamaSite:'namaSite'});
       bindSourceCode('datangSite',{datangNamaSite:'namaSite',datangBranch:'branch',datangRegional:'regional'});
       $('petunjukDokumen').textContent='Simpan tanpa nomor untuk mengalokasikan stok. STO memindahkan stok ke In Process. Manifest mengurangi Total Qty. Lengkapi nomor kapan saja selama bulan berjalan.';
     } else {
       $('infoBinSite').hidden=false;
       $('petunjukDokumen').textContent='Isi nomor yang sudah tersedia. Jika masih kosong, tim Meruya bisa melengkapinya melalui Dashboard.';
-      for(const id of ['formReturIn','formDatangBarang','tabReturOutStoManifest','formContainerStoMatch','tabCustomerOrderDone']){
+      for(const id of ['formReturIn','formCustomerOrder','formDatangBarang','tabReturOutStoManifest','formContainerStoMatch','tabCustomerOrderDone']){
         const panel=$(id);
         if(panel){panel.hidden=true;panel.inert=true;}
       }
@@ -3324,24 +3337,24 @@ window.Meruya = (() => {
               <button type="submit" id="btnSubmitRetur" class="px-8 py-3 bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs rounded-xl shadow-lg transition uppercase tracking-wider">Simpan retur</button>
             </div>
           </form>
-<form id="formReturIn" onsubmit="handleReturInSubmit(event)" class="mf-form" slot="formReturIn">
+<form id="formReturIn" onsubmit="submitIncoming(event)" class="mf-form" autocomplete="off" slot="formReturIn">
 <!-- Informasi Header / Site & Dokumen -->
 <div class="mf-section mf-fields">
 <h2 class="mf-section-title">Site dan dokumen</h2><div>
 <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="inKodeSite">Kode site asal</label>
-<input type="text" id="inKodeSite" required placeholder="Ketik kode" autocomplete="off" spellcheck="false" autocapitalize="characters" enterkeyhint="next" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
+<input type="text" id="inKodeSite" name="kodeSite" required placeholder="Ketik kode" autocomplete="off" spellcheck="false" autocapitalize="characters" enterkeyhint="next" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
 </div>
 <div>
 <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="inNamaSite">Nama Site</label>
-<input type="text" id="inNamaSite" readonly placeholder="Otomatis terisi..." class="w-full px-4 py-3 rounded-xl bg-slate-200/70 border border-slate-300 text-slate-600 text-xs font-medium">
+<input type="text" id="inNamaSite" name="namaSite" readonly placeholder="Otomatis terisi..." class="w-full px-4 py-3 rounded-xl bg-slate-200/70 border border-slate-300 text-slate-600 text-xs font-medium">
 </div>
 <div>
 <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="inNoSto">No. STO</label>
-<input type="text" id="inNoSto" placeholder="Nomor STO" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
+<input type="text" id="inNoSto" name="noSto" placeholder="Nomor STO" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
 </div>
 <div>
 <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="inInbound">Inbound</label>
-<input type="text" id="inInbound" placeholder="Nomor Inbound" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
+<input type="text" id="inInbound" name="inbound" placeholder="Nomor Inbound" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
 </div>
 </div>
 
@@ -3349,40 +3362,30 @@ window.Meruya = (() => {
 <div class="mf-section">
 <div class="mf-toolbar">
 <h2 class="mf-section-title">Daftar artikel / SKU</h2>
-<button type="button" onclick="addReturInRow()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow transition">+ Tambah artikel</button>
+<button type="button" onclick="addIncomingRow(this.form)" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow transition">+ Tambah artikel</button>
 </div>
 
-<div id="containerArtikelReturIn" class="space-y-3 overflow-visible"></div>
+<div id="containerArtikelReturIn" data-incoming-rows class="space-y-3 overflow-visible"></div>
 
 <div class="mf-total">
 <span class="text-xs font-bold text-slate-700 uppercase">Total nilai barang</span>
-<input type="text" id="inGrandTotalFormatted" readonly value="Rp 0" class="px-4 py-2 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-800 font-extrabold text-sm text-right w-48" aria-label="Total nilai barang">
+<input type="text" id="inGrandTotalFormatted" name="total" readonly value="Rp 0" class="px-4 py-2 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-800 font-extrabold text-sm text-right w-48" aria-label="Total nilai barang">
 </div>
 </div>
 
-<!-- BARIS 3: KEBUTUHAN, CUSTOMER, TELEPON, EKSPEDISI, PIC -->
+<!-- Kebutuhan dan pengiriman -->
 <div class="mf-section mf-fields">
 <h2 class="mf-section-title">Kebutuhan dan pengiriman</h2><div>
 <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="crKebutuhan">Kebutuhan</label>
-<select id="crKebutuhan" onchange="handleCustomerReturInNeedChange()" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs font-semibold bg-white">
-<option value="" selected disabled>Pilih Kebutuhan...</option>
-<option value="REQ CUST">REQ CUST</option>
-<option value="STOCK">STOCK</option>
+<select id="crKebutuhan" name="keperluan" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs font-semibold bg-white">
+<option value="STOCK" selected>STOCK</option>
 <option value="BORONGAN">BORONGAN</option>
 <option value="TUKER MODEL/SIZE">TUKER MODEL/SIZE</option>
 </select>
 </div>
 <div>
-<label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="crNamaCustomer">Nama pelanggan</label>
-<input type="text" id="crNamaCustomer" placeholder="Nama Customer (wajib saat REQ CUST)" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs font-semibold bg-white">
-</div>
-<div>
-<label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="crNoCustomer">No Telepon</label>
-<input type="text" id="crNoCustomer" placeholder="08xxxxxxxxxx (wajib saat REQ CUST)" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs font-semibold bg-white">
-</div>
-<div>
 <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="crEkspedisi">Ekspedisi</label>
-<select id="crEkspedisi" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs font-semibold bg-white">
+<select id="crEkspedisi" name="ekspedisi" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs font-semibold bg-white">
 <option value="" selected disabled>Pilih Ekspedisi...</option>
 <option value="JNE">JNE</option>
 <option value="SELFSHIFT">SELFSHIFT</option>
@@ -3391,7 +3394,7 @@ window.Meruya = (() => {
 </div>
 <div>
 <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="crPIC">PIC</label>
-<select id="crPIC" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs font-semibold bg-white">
+<select id="crPIC" name="pic" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs font-semibold bg-white">
 <option value="" selected disabled>Pilih PIC...</option>
 <option value="BAYU">BAYU</option>
 <option value="DIKY">DIKY</option>
@@ -3404,7 +3407,84 @@ window.Meruya = (() => {
 </div>
 
 <div class="mf-actions">
-<button type="submit" id="btnSubmitCustomerReturIn" class="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-lg transition uppercase tracking-wider">Simpan transaksi</button>
+<button type="submit" id="btnSubmitCustomerReturIn" class="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-lg transition uppercase tracking-wider">Simpan Retur In</button>
+</div>
+</form>
+<form id="formCustomerOrder" onsubmit="submitIncoming(event)" class="mf-form" autocomplete="off" slot="formCustomerOrder">
+<!-- Informasi Header / Site & Dokumen -->
+<div class="mf-section mf-fields">
+<h2 class="mf-section-title">Site dan dokumen</h2><div>
+<label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="coKodeSite">Kode site asal</label>
+<input type="text" id="coKodeSite" name="kodeSite" required placeholder="Ketik kode" autocomplete="off" spellcheck="false" autocapitalize="characters" enterkeyhint="next" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
+</div>
+<div>
+<label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="coNamaSite">Nama Site</label>
+<input type="text" id="coNamaSite" name="namaSite" readonly placeholder="Otomatis terisi..." class="w-full px-4 py-3 rounded-xl bg-slate-200/70 border border-slate-300 text-slate-600 text-xs font-medium">
+</div>
+<div>
+<label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="coNoSto">No. STO</label>
+<input type="text" id="coNoSto" name="noSto" placeholder="Nomor STO" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
+</div>
+<div>
+<label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="coInbound">Inbound</label>
+<input type="text" id="coInbound" name="inbound" placeholder="Nomor Inbound" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
+</div>
+</div>
+
+<!-- BARIS 2: ARTIKEL -->
+<div class="mf-section">
+<div class="mf-toolbar">
+<h2 class="mf-section-title">Daftar artikel / SKU</h2>
+<button type="button" onclick="addIncomingRow(this.form)" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow transition">+ Tambah artikel</button>
+</div>
+
+<div id="containerArtikelCustomer" data-incoming-rows class="space-y-3 overflow-visible"></div>
+
+<div class="mf-total">
+<span class="text-xs font-bold text-slate-700 uppercase">Total nilai barang</span>
+<input type="text" id="coGrandTotalFormatted" name="total" readonly value="Rp 0" class="px-4 py-2 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-800 font-extrabold text-sm text-right w-48" aria-label="Total nilai barang">
+</div>
+</div>
+
+<!-- Kebutuhan dan pengiriman -->
+<div class="mf-section mf-fields">
+<h2 class="mf-section-title">Kebutuhan dan pengiriman</h2><div>
+<label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="coKebutuhan">Kebutuhan</label>
+<input type="text" id="coKebutuhan" name="keperluan" readonly value="REQ CUST" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-xs font-semibold">
+</div>
+<div>
+<label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="crNamaCustomer">Nama pelanggan</label>
+<input type="text" id="crNamaCustomer" name="namaCustomer" required placeholder="Nama pelanggan" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs font-semibold bg-white">
+</div>
+<div>
+<label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="crNoCustomer">No Telepon</label>
+<input type="tel" id="crNoCustomer" name="noCustomer" required placeholder="08xxxxxxxxxx" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs font-semibold bg-white">
+</div>
+<div>
+<label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="coEkspedisi">Ekspedisi</label>
+<select id="coEkspedisi" name="ekspedisi" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs font-semibold bg-white">
+<option value="" selected disabled>Pilih Ekspedisi...</option>
+<option value="JNE">JNE</option>
+<option value="SELFSHIFT">SELFSHIFT</option>
+<option value="GOSEND">GOSEND</option>
+</select>
+</div>
+<div>
+<label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="coPIC">PIC</label>
+<select id="coPIC" name="pic" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs font-semibold bg-white">
+<option value="" selected disabled>Pilih PIC...</option>
+<option value="BAYU">BAYU</option>
+<option value="DIKY">DIKY</option>
+<option value="SOVI">SOVI</option>
+<option value="HANY">HANY</option>
+<option value="PAK ALEN">PAK ALEN</option>
+<option value="PUTRA">PUTRA</option>
+</select>
+</div>
+</div>
+
+<div class="mf-actions">
+<button type="submit" id="btnSubmitCustomerOrder" class="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-lg transition uppercase tracking-wider">Simpan Customer Order</button>
 </div>
 </form>
 <form id="formDatangBarang" onsubmit="handleDatangBarangSubmit(event)" class="mf-form" slot="formDatangBarang">
@@ -4144,7 +4224,7 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
   const operations={
     'form-retur':{panel:'formRetur',category:0},
     'form-returIn':{panel:'formReturIn',category:1},
-    'form-customer':{panel:'formReturIn',category:2},
+    'form-customer':{panel:'formCustomerOrder',category:2},
     'form-datang':{panel:'formDatangBarang',category:3},
     'form-sto-match':{panel:'formContainerStoMatch',load:()=>loadStoInboundForSite()},
     'returout-sto-manifest':{panel:'tabReturOutStoManifest',load:()=>loadReturOutStoManifestList()},
@@ -4420,7 +4500,6 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
       historyState.tab=category==='all'?0:Number(category);historyState.limit=25;
     }
     draw();
-    if(operation?.panel==='formReturIn')setIncomingMode(key);
     if(operation?.load)operation.load();
     if(!operation&&wasOperation)window.loadDashboardData();
     window.scrollTo({top:0,behavior:'instant'});
@@ -4472,16 +4551,7 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     historyState.filters[historyState.tab][name]=e.target.value;
     refreshHistoryTable();
   });
-  function syncIncomingMode(need){
-    if(operations[state.page]?.panel!=='formReturIn')return;
-    if(!need){
-      document.getElementById('crKebutuhan').value=state.page==='form-customer'?'REQ CUST':'STOCK';
-    }else{
-      const nextPage=need==='REQ CUST'?'form-customer':'form-returIn';
-      if(state.page!==nextPage){state.page=nextPage;draw()}
-    }
-  }
-  window.meruyaPanel={load,go,setupSiteNavigation,syncIncomingMode,
+  window.meruyaPanel={load,go,setupSiteNavigation,
     home:()=>go('dashboard'),error:()=>{state.error=true;draw()}};
   draw();
   host.dataset.ready='true';
@@ -5018,12 +5088,11 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     if (!document.querySelector(".artikel-row")) {
       addArtikelRow();
     }
-    if (!document.querySelector(".artikel-row-in")) {
-      addReturInRow();
+    for (const id of ['formReturIn','formCustomerOrder']) {
+      const form = byId(id);
+      if (!form.querySelector('.artikel-row-in')) addIncomingRow(form);
     }
     updateGrandTotal();
-    calculateReturInGrandTotal();
-    handleCustomerReturInNeedChange();
     setTimeout(animateDashboardCharts, 300);
   });
 
@@ -5091,13 +5160,6 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
   function openSidebarPage(page) {
     window.meruyaPanel.go(page === 'history' ? 'activity' : page);
   }
-  function setIncomingMode(route){
-    const choice=byId('crKebutuhan');
-    if(route==='form-customer')choice.value='REQ CUST';
-    else if(!choice.value||choice.value==='REQ CUST')choice.value='STOCK';
-    handleCustomerReturInNeedChange();
-  }
-
   function switchTab(tab) {
     openSidebarPage(tab === 'dashboard' ? 'dashboard' : 'form-retur');
   }
@@ -5234,7 +5296,7 @@ function renderDashboardReturIn(records) {
   // ==========================================
   const binStatusMarkup = `
     <section class="sku-bin-status" aria-label="Bin Status">
-      <strong>Bin Status</strong>
+      <strong>Bin Status · 2310</strong>
       <span class="sku-bin-values" role="status" aria-live="polite">Masukkan SKU</span>
     </section>`;
   function addArtikelRow() {
@@ -5321,7 +5383,7 @@ function renderDashboardReturIn(records) {
       }
       const total=pool.reduce((sum,b)=>sum+b.left,0);
       if(!total){
-        label('Tidak ada stok tersedia di bin Warehouse atau Area.','bin-kurang');
+        label(pool.length ? 'Tersedia 0 pcs di 2310.' : 'SKU belum memiliki bin Warehouse atau Area di 2310.','bin-kurang');
         for(const b of pool) label([b.zone,b.bin,b.status||'Status belum diisi'].filter(Boolean).join(' · '));
         continue;
       }
@@ -5351,7 +5413,7 @@ function renderDashboardReturIn(records) {
     const price = row.querySelector('[name="hargaSatuan[]"], [name="inHargaSatuan[]"]');
     const bins = row.querySelector('.sku-bin-values');
     const refreshTotal = () => row.classList.contains('artikel-row')
-      ? calculateRowTotal(input) : calculateReturInGrandTotal();
+      ? calculateRowTotal(input) : calculateIncomingTotal(input.form);
 
     clearTimeout(rowTimers.get(input));
     rowTimers.delete(input);
@@ -5382,10 +5444,16 @@ function renderDashboardReturIn(records) {
       if (!bins) return;
       runServer('getBinStatus', [sku], result => {
         if(!isCurrent())return;
-        binData.set(row,Array.isArray(result)?result:[]);
+        binData.set(row,result);
         refreshBinPlans();
-      }, () => {
-        if (isCurrent()) bins.textContent = 'Bin Status gagal dimuat. Periksa koneksi atau akses INVENTORY.';
+      }, error => {
+        if (!isCurrent()) return;
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'retry-bin';
+        retry.textContent = 'Coba lagi';
+        retry.onclick = () => lookupArticleRow(input);
+        bins.replaceChildren(error.message || 'Bin 2310 gagal dimuat.',retry);
       });
     }, 300);
     rowTimers.set(input, timer);
@@ -5425,16 +5493,12 @@ function renderDashboardReturIn(records) {
   // ==========================================
   // RETUR IN - ITEM
   // ==========================================
-  function addReturInRow() {
-    const container = byId("containerArtikelReturIn");
+  function addIncomingRow(form) {
+    const container = form.querySelector('[data-incoming-rows]');
     if (!container) return;
 
-    const rowId =
-      "row-in-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
-
     const rowHtml = `
-      <div id="${rowId}"
-        class="artikel-row-in grid grid-cols-1 md:grid-cols-12 gap-3 items-center bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+      <div class="artikel-row-in grid grid-cols-1 md:grid-cols-12 gap-3 items-center bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
 
         <div class="md:col-span-3">
           <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">No. SKU</label>
@@ -5452,7 +5516,7 @@ function renderDashboardReturIn(records) {
         <div class="md:col-span-2">
           <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Qty</label>
           <input type="number" name="inQty[]" min="1" value="1"
-            oninput="calculateReturInGrandTotal()" required
+            oninput="calculateIncomingTotal(this.form)" required
             class="in-qty w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-bold text-center">
         </div>
 
@@ -5464,32 +5528,27 @@ function renderDashboardReturIn(records) {
         </div>
 
         <div class="md:col-span-1 flex justify-center pt-3 md:pt-0">
-          <button type="button" aria-label="Hapus artikel" onclick="removeReturInRow('${rowId}')"
+          <button type="button" aria-label="Hapus artikel" onclick="removeIncomingRow(this)"
             class="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition font-bold text-base">&times;</button>
         </div>
       </div>
     `;
 
     container.insertAdjacentHTML("beforeend", rowHtml);
-    calculateReturInGrandTotal();
+    calculateIncomingTotal(form);
   }
 
-  function removeReturInRow(rowId) {
-    const row = byId(rowId);
-    const container = byId("containerArtikelReturIn");
-    if (row) row.remove();
-
-    if (container && container.children.length === 0) {
-      addReturInRow();
-    }
-
-    calculateReturInGrandTotal();
+  function removeIncomingRow(button) {
+    const form = button.form;
+    button.closest('.artikel-row-in').remove();
+    if (!form.querySelector('.artikel-row-in')) addIncomingRow(form);
+    else calculateIncomingTotal(form);
   }
 
-  function calculateReturInGrandTotal() {
+  function calculateIncomingTotal(form) {
     let grandTotal = 0;
 
-    document.querySelectorAll(".artikel-row-in").forEach(row => {
+    form.querySelectorAll(".artikel-row-in").forEach(row => {
       const qty = Number(row.querySelector(".in-qty")?.value) || 0;
       const harga = Number(row.querySelector(".in-harga-satuan")?.value) || 0;
       const subtotal = qty * harga;
@@ -5500,7 +5559,7 @@ function renderDashboardReturIn(records) {
       grandTotal += subtotal;
     });
 
-    const grandElem = byId("inGrandTotalFormatted");
+    const grandElem = form.elements.namedItem("total");
     if (grandElem) grandElem.value = formatRupiah(grandTotal);
   }
 
@@ -5813,7 +5872,14 @@ function renderDashboardReturIn(records) {
       btn.innerText = "MENYIMPAN...";
     }
 
-    const rows = Array.from(document.querySelectorAll(".artikel-row"));
+    const rows = Array.from(byId("artikelListContainer").querySelectorAll(".artikel-row"));
+    const unchecked=rows.find(row=>row.querySelector('[name="sku[]"]').value.trim() && !binData.has(row));
+    if(unchecked){
+      alert('Tunggu Bin Status 2310 atau tekan Coba lagi pada SKU yang gagal dimuat.');
+      unchecked.scrollIntoView({block:'center'});
+      if(btn){btn.disabled=false;btn.innerText='Simpan retur';}
+      return;
+    }
     const items = rows.map(row => ({
       noSku: row.querySelector('[name="sku[]"]')?.value.trim() || "",
       skuName: row.querySelector('[name="skuName[]"]')?.value.trim() || "",
@@ -5900,112 +5966,61 @@ function renderDashboardReturIn(records) {
   }
 
   // ==========================================
-  // FORM CUSTOMER & RETUR IN (UNIFIED)
-  // ==========================================
-  function handleCustomerReturInNeedChange() {
-    window.meruyaPanel.syncIncomingMode(byId('crKebutuhan').value);
-    const need = byId('crKebutuhan')?.value || '';
-    const name = byId('crNamaCustomer');
-    const phone = byId('crNoCustomer');
-    const isReqCust = need === 'REQ CUST';
-    const hasOtherNeed = !!need && !isReqCust;
-
-    [name, phone].forEach(field => {
-      if (!field) return;
-
-      field.parentElement.hidden=hasOtherNeed;
-      field.required = isReqCust;
-      field.disabled = hasOtherNeed;
-
-      if (hasOtherNeed) {
-        // Untuk kebutuhan selain REQ CUST, simpan nilai N/A.
-        field.value = 'N/A';
-        field.placeholder = 'N/A';
-        field.classList.add('bg-slate-100', 'text-slate-500');
-      } else {
-        // Saat REQ CUST dipilih kembali, kosongkan N/A agar wajib diisi.
-        if (field.value.trim().toUpperCase() === 'N/A') field.value = '';
-        field.placeholder = field === name
-          ? 'Nama Customer (wajib saat REQ CUST)'
-          : '08xxxxxxxxxx (wajib saat REQ CUST)';
-        field.classList.remove('bg-slate-100', 'text-slate-500');
-        field.disabled = false;
-      }
+  // Retur In dan Customer Order memakai formulir dan draf terpisah.
+  async function submitIncoming(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const customer = form.id === 'formCustomerOrder';
+    const method = customer ? 'addCustomerOrder' : 'addReturIn';
+    const title = customer ? 'Customer Order' : 'Retur In';
+    const button = form.querySelector('button[type="submit"]');
+    if (button.disabled || !form.reportValidity()) return;
+    const field = key => form.elements.namedItem(key)?.value.trim() || '';
+    const items = [...form.querySelectorAll('.artikel-row-in')].map(row => {
+      const read = name => row.querySelector('[name="' + name + '[]"]').value.trim();
+      const qty = Number(read('inQty')), harga = Number(read('inHargaSatuan'));
+      return {noSku: read('inSku'), skuName: read('inSkuName'), qty, harga, subtotal: qty * harga};
     });
-  }
-
-  function handleReturInSubmit(e) {
-    e.preventDefault();
-
-    const btn = byId('btnSubmitCustomerReturIn');
-    if (btn) { btn.disabled = true; btn.innerText = 'MENYIMPAN...'; }
-
-    const kebutuhan = byId('crKebutuhan')?.value || '';
-    const namaCustomer = byId('crNamaCustomer')?.value.trim() || '';
-    const noCustomer = byId('crNoCustomer')?.value.trim() || '';
-
-    if (kebutuhan === 'REQ CUST' && (!namaCustomer || !noCustomer)) {
-      alert('Untuk Kebutuhan REQ CUST, Nama Customer dan No Telepon wajib diisi.');
-      if (btn) { btn.disabled = false; btn.innerText = 'Simpan transaksi'; }
+    if (!items.length || items.some(item => !item.noSku || !item.skuName)) {
+      alert('Periksa SKU dan tunggu sampai semua nama artikel terisi.');
       return;
     }
-
-    const rows = Array.from(document.querySelectorAll('.artikel-row-in'));
-    const items = rows.map(row => {
-      const noSku = row.querySelector('[name="inSku[]"]')?.value.trim() || '';
-      const skuName = row.querySelector('[name="inSkuName[]"]')?.value.trim() || '';
-      const qty = Number(row.querySelector('[name="inQty[]"]')?.value) || 0;
-      const harga = Number(row.querySelector('[name="inHargaSatuan[]"]')?.value) || 0;
-      return { noSku, skuName, qty, harga, subtotal: qty * harga };
-    }).filter(item => item.noSku);
-
-       if (!items.length) {
-      alert('Minimal masukkan 1 SKU.');
-      if (btn) { btn.disabled = false; btn.innerText = 'Simpan transaksi'; }
-      return;
-    }
-
-    const hasInvalidSku = items.some(item => {
-      const name = (item.skuName || "").toLowerCase();
-      return !name || name.includes("tidak ditemukan") || name.includes("otomatis") || name.includes("error");
-    });
-
-    if (hasInvalidSku) {
-      alert('Gagal simpan: Ada Artikel / SKU Retur In yang tidak valid atau belum terdaftar di Master Art!');
-      if (btn) { btn.disabled = false; btn.innerText = 'Simpan transaksi'; }
-      return;
-    }
-
     const payload = {
-      kodeSite: byId('inKodeSite')?.value.trim() || '',
-      namaSite: byId('inNamaSite')?.value.trim() || '',
-      noSto: byId('inNoSto')?.value.trim() || '-',
-      inbound: byId('inInbound')?.value.trim() || '-',
-      keperluan: kebutuhan,
-      namaCustomer: namaCustomer,
-      noCustomer: noCustomer,
-      ekspedisi: byId('crEkspedisi')?.value || '-',
-      pic: byId('crPIC')?.value || '-',
-      items: items
+      kodeSite: field('kodeSite'), namaSite: field('namaSite'),
+      noSto: field('noSto') || '-', inbound: field('inbound') || '-',
+      keperluan: customer ? 'REQ CUST' : field('keperluan'),
+      ekspedisi: field('ekspedisi'), pic: field('pic'), items
     };
-
-    runServer('addReturIn', [payload], function(res) {
-      if (res?.success) {
-        showSuccessNotification(res.message || 'Transaksi berhasil disimpan otomatis!');
-        byId('formReturIn')?.reset();
-        const container = byId('containerArtikelReturIn');
-        if (container) { container.innerHTML = ''; addReturInRow(); }
-        calculateReturInGrandTotal();
-        handleCustomerReturInNeedChange();
-        loadDashboardData();
-      } else {
-        alert(res?.message || 'Retur In gagal disimpan.');
+    if (customer) {
+      payload.namaCustomer = field('namaCustomer');
+      payload.noCustomer = field('noCustomer');
+      if (!payload.namaCustomer || !payload.noCustomer) {
+        alert('Isi nama dan nomor telepon pelanggan.');
+        return;
       }
-      if (btn) { btn.disabled = false; btn.innerText = 'Simpan transaksi'; }
-    }, function(err) {
-      alert('Gagal menyimpan transaksi: ' + (err?.message || err));
-      if (btn) { btn.disabled = false; btn.innerText = 'Simpan transaksi'; }
-    });
+    }
+    const normal = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Menyimpan…';
+    form.inert = true;
+    try {
+      const result = await window.Meruya.call(method, [payload]);
+      if (!result?.success) throw new Error(result?.message || 'Periksa data transaksi.');
+    } catch(error) {
+      alert('Gagal menyimpan ' + title + '. ' + error.message);
+      return;
+    } finally {
+      form.inert = false;
+      button.disabled = false;
+      button.textContent = normal;
+    }
+    // Pengguna boleh berpindah menu selama permintaan berlangsung.
+    // Bersihkan hanya formulir yang mengirim transaksi.
+    form.reset();
+    form.querySelector('[data-incoming-rows]').replaceChildren();
+    addIncomingRow(form);
+    showSuccessNotification(title + ' site ' + payload.kodeSite + ' berhasil disimpan.');
+    loadDashboardData();
   }
 
   // ==========================================
