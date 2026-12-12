@@ -2844,7 +2844,7 @@ window.Meruya = (() => {
   }
   function record(row) {
     const d=row.detail||{}, harga=Number(row.harga), qty=Number(row.qty), total=harga*qty;
-    return {...d,bin:row.bin||'',rincianBin:binLabel(row),statusStok:row.status_stok||'',
+    return {...d,dibuat:row.dibuat,alokasi_bin:row.jenis==='retur'?row.alokasi_bin:null,bin:row.bin||'',rincianBin:binLabel(row),statusStok:row.status_stok||'',
       bisaAlokasi:row.jenis==='retur' && row.status_stok===null &&
         !row.alokasi_bin && !String(row.bin||'').trim() && missing(row.no_manifest),
       rowNumber:row.id,matchKey:String(row.revisi),kategori:row.jenis,jenis:row.jenis==='customer'?'CUSTOMER ORDER':row.jenis==='returIn'?'RETUR IN':row.jenis,
@@ -4083,106 +4083,6 @@ html:has(body[data-desk="on"]:not(.meruya-locked)){
         </div>
       </div>
     </div>
-<section id="dashboardOverview" class="space-y-5" slot="dashboardOverview">
-        <div class="dashboard-overview-head">
-          <div>
-            <p class="dashboard-eyebrow">RINGKASAN OPERASIONAL</p>
-            <h2>Operasional Meruya</h2>
-            <p>Ringkasan data Retur / EA, Retur In, dan Customer Order</p>
-          </div>
-          <div class="dashboard-filter-wrap">
-            <span class="filter-icon">📅</span>
-            <select id="dashboardMonthFilter" onchange="renderDashboardOverview(dashboardCache, this.value)" class="dashboard-month-filter">
-              <option value="ALL">Semua Periode</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- KPI UTAMA -->
-        <div class="dashboard-kpi-grid">
-          <div class="overview-kpi retur">
-            <div class="overview-kpi-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></div>
-            <div class="overview-kpi-body">
-              <p>RETUR / EA</p>
-              <strong><span id="overviewReturQty">0</span> <small>PCS</small></strong>
-              <b id="overviewReturValue">Rp 0</b>
-              <button onclick="openDashboardDetail('retur')">Lihat Detail <span>→</span></button>
-            </div>
-          </div>
-          <div class="overview-kpi returin">
-            <div class="overview-kpi-icon" aria-hidden="true"><i class="bi bi-box-arrow-in-down"></i></div>
-            <div class="overview-kpi-body">
-              <p>RETUR IN</p>
-              <strong><span id="overviewReturInQty">0</span> <small>PCS</small></strong>
-              <b id="overviewReturInValue">Rp 0</b>
-              <button onclick="openDashboardDetail('returIn')">Lihat Detail <span>→</span></button>
-            </div>
-          </div>
-          <div class="overview-kpi customer">
-            <div class="overview-kpi-icon" aria-hidden="true"><i class="bi bi-cart3"></i></div>
-            <div class="overview-kpi-body">
-              <p>CUSTOMER ORDER</p>
-              <strong><span id="overviewCustomerQty">0</span> <small>PCS</small></strong>
-              <b id="overviewCustomerValue">Rp 0</b>
-              <button onclick="openDashboardDetail('customer')">Lihat Detail <span>→</span></button>
-            </div>
-          </div>
-        </div>
-
-        <!-- TRANSAKSI TERBARU -->
-        <div class="dashboard-section-title">
-          <span></span>
-          <h3>Transaksi Terbaru <span id="overviewRealtimeDate" class="overview-realtime-date"></span></h3>
-        </div>
-        <div class="dashboard-recent-grid">
-          <div class="overview-card table-card">
-            <div class="overview-card-title"><h4>Transaksi Terbaru - Retur / EA</h4><button onclick="openDashboardDetail('retur')">Lihat Semua →</button></div>
-            <div class="overview-table-wrap"><table class="overview-recent-retur-table"><thead><tr>
-              <th>Site</th><th>Site Name</th><th>SKU Code</th><th>Article Description</th><th>Qty</th><th>Kebutuhan</th><th>Req By Name</th>
-            </tr></thead><tbody id="overviewRecentRetur"></tbody></table></div>
-          </div>
-          <div class="overview-card table-card">
-            <div class="overview-card-title"><h4>Transaksi Terbaru - Retur In</h4><button onclick="openDashboardDetail('returIn')">Lihat Semua →</button></div>
-            <div class="overview-table-wrap"><table class="overview-recent-returin-table"><thead><tr>
-              <th>Site</th><th>Site Name</th><th>SKU Code</th><th>Article Description</th><th>Qty</th><th>No STO</th><th>Inbound</th>
-            </tr></thead><tbody id="overviewRecentReturIn"></tbody></table></div>
-          </div>
-          <div class="overview-card table-card">
-            <div class="overview-card-title"><h4>Transaksi Terbaru - Customer Order</h4><button onclick="openDashboardDetail('customer')">Lihat Semua →</button></div>
-            <div class="overview-table-wrap"><table class="overview-recent-customer-table"><thead><tr>
-              <th>CS Name</th><th>No WA</th><th>Site</th><th>Site Name</th><th>SKU Code</th><th>Article Description</th><th>Qty</th>
-            </tr></thead><tbody id="overviewRecentCustomer"></tbody></table></div>
-          </div>
-        </div>
-
-
-        <!-- GRAFIK PER SITE / TOKO -->
-        <div class="dashboard-section-title"><span></span><h3>Qty per Site/Toko</h3></div>
-        <div class="dashboard-chart-grid">
-          <div class="overview-card">
-            <div class="overview-card-title"><div><h4>Retur / EA</h4><p>Perbandingan Qty Retur dan EA per site</p></div><span>📦</span></div>
-            <div class="overview-chart-wrap"><canvas id="overviewChartRetur"></canvas></div>
-          </div>
-          <div class="overview-card">
-            <div class="overview-card-title"><div><h4>Retur In</h4><p>Quantity Retur In per site</p></div><span>📥</span></div>
-            <div class="overview-chart-wrap"><canvas id="overviewChartReturIn"></canvas></div>
-          </div>
-          <div class="overview-card">
-            <div class="overview-card-title"><div><h4>Customer Order</h4><p>Quantity Customer Order per site</p></div><span>🛒</span></div>
-            <div class="overview-chart-wrap"><canvas id="overviewChartCustomer"></canvas></div>
-          </div>
-        </div>
-
-
-        <!-- REKAP PER SITE -->
-        <div class="dashboard-section-title"><span></span><h3>Rekap Site / Toko</h3></div>
-        <div class="dashboard-recap-grid">
-          <div class="overview-card table-card"><div class="overview-card-title"><div><h4>Top 10 Retur / EA</h4><p>10 site/toko dengan total qty Retur + EA tertinggi</p></div><button onclick="openDashboardDetail('retur')">Lihat Semua →</button></div><div class="overview-table-wrap"><table><thead><tr><th>No</th><th>Site/Toko</th><th>Qty Retur</th><th>Qty EA</th><th>Total Harga</th></tr></thead><tbody id="overviewTableRetur"></tbody></table></div></div>
-          <div class="overview-card table-card"><div class="overview-card-title"><div><h4>Top 10 Retur In</h4><p>10 site/toko dengan qty Retur In tertinggi</p></div><button onclick="openDashboardDetail('returIn')">Lihat Semua →</button></div><div class="overview-table-wrap"><table><thead><tr><th>No</th><th>Site/Toko</th><th>Qty</th><th>Total Harga</th></tr></thead><tbody id="overviewTableReturIn"></tbody></table></div></div>
-          <div class="overview-card table-card"><div class="overview-card-title"><div><h4>Top 10 Customer Order</h4><p>10 site/toko dengan qty order tertinggi</p></div><button onclick="openDashboardDetail('customer')">Lihat Semua →</button></div><div class="overview-table-wrap"><table><thead><tr><th>No</th><th>Site/Toko</th><th>Qty</th><th>Total Harga</th></tr></thead><tbody id="overviewTableCustomer"></tbody></table></div></div>
-        </div>
-
-      </section>
 <section id="dashboardDatangBarang" class="mt-8 space-y-5" slot="dashboardDatangBarang">
   <div class="bg-white rounded-3xl p-5 md:p-6 shadow-xl border border-slate-200">
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-5">
@@ -4725,12 +4625,132 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
  .shell.is-compact .rail .side-label:first-child{display:none}
 }
 
+/* Transaksi terbaru serta rekap site di Dashboard utama */
+.op-card{overflow:hidden;min-width:0;container-type:inline-size}
+.op-head,.op-types,.op-link,.op-types button,.op-kind,.op-totals,.op-totals span{display:flex;align-items:center}
+.op-head,.op-totals{justify-content:space-between;gap:8px;flex-wrap:wrap}
+.op-head{padding:19px 20px 8px}
+.op-head h2{margin:0;font-size:clamp(19px,1.6vw,25px);letter-spacing:-.04em;line-height:1.3;scroll-margin-top:114px}
+.op-link{gap:3px;color:#073098;font-size:13px;font-weight:650;min-height:32px;padding:0;background:none;border:0}
+.op-link:hover{text-decoration:underline}
+.op-types{gap:6px;flex-wrap:wrap;padding:6px 20px 17px}
+.op-types button{gap:6px;justify-content:center;min-height:35px;border-radius:9px;font-size:12.5px;font-weight:620;color:#405475;padding:7px 12px;background:#f4f7fd;border:1px solid #e0e7f5}
+.op-types button:hover{background:#e5eeff}
+.op-types button[aria-pressed="true"]{background:#073098;color:#fff;border-color:#073098}
+.op-list{width:100%;font-size:13px;table-layout:fixed;line-height:1.4;font-variant-numeric:tabular-nums}
+.op-list :is(th,td){white-space:normal;overflow-wrap:anywhere;padding:12px 8px;vertical-align:middle;border-color:#e4ebf5}
+.op-list th{padding-block:10px;background:#f0f5ff;color:#284b85;font-weight:690;font-size:12px}
+.op-list th:first-child,.op-list td:first-child{padding-left:20px;width:15%}
+.op-list th:last-child,.op-list td:last-child{padding-right:20px}
+.op-list th:nth-child(2){width:17%}
+.op-list th:nth-child(3){width:22%}
+.op-list th:nth-child(4){width:9%}
+.op-list.cat-0 th:nth-child(3){width:19%}
+.op-list.cat-0 th:nth-child(5){width:18%}
+.op-list.cat-all th:nth-child(2){width:16%}
+.op-list.cat-all th:nth-child(3){width:17%}
+.op-list.cat-all th:nth-child(4){width:22%}
+.op-list.cat-all th:nth-child(5){width:9%}
+.op-list tbody tr:hover{background:#f9fbff}
+.op-card small,.op-muted{display:block;color:#526683;line-height:1.4;font-size:12px;margin-top:2px}
+.op-list b,.op-recap b{font-weight:650}
+.op-sku b,.op-qty b,.op-link{color:#073098}
+.op-kind{gap:6px;width:fit-content;font-size:12px;font-weight:640;line-height:1.3}
+.kind-0{color:#073098}.kind-1{color:#08736b}.kind-2{color:#4353be}.kind-3{color:#aa4916}
+.op-kind svg{flex:none}
+.op-hint{display:block;color:#536686;font-size:11px;font-weight:600;margin-bottom:3px}
+.op-bin{display:inline-block;padding:3px 7px;font-size:12px;background:#e6f6ef;color:#13654d;border:1px solid #c6ebdc;border-radius:6px}
+.op-bin + .op-bin,.op-info small + .op-bin{margin-top:5px}
+.op-more{border-top:1px solid #e4ebf5;display:flex;justify-content:center;padding:6px}
+.metric .op-price{font-size:13px;font-weight:650;margin-top:5px;overflow-wrap:anywhere;max-width:100%}
+.op-recap{margin-top:20px}
+.op-totals{padding:10px 20px;background:#f0f5ff;font-size:13px;color:#224580}
+.op-totals span{gap:6px;font-size:12px}
+.op-totals .dot:nth-child(2){margin-left:8px}
+.op-recap ol{list-style:none;margin:0;padding:0 20px}
+.op-recap li{display:grid;gap:14px;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) minmax(115px,auto);align-items:center;font-size:13px;padding:13px 0}
+.op-recap li+li{border-top:1px solid #e4ebf5}
+.op-name,.op-value{overflow-wrap:anywhere}
+.op-no{color:#607698;font-size:12px}
+.op-value{text-align:right;font-variant-numeric:tabular-nums}
+.op-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#eaf0fa}
+.op-bar i{background:#073098}.op-bar i+i{background:#5ea5ff}
+@container (max-width:920px){
+ .op-list{font-size:12px}.op-list small,.op-kind,.op-bin{font-size:11.5px}
+ .op-list :is(th,td){padding-inline:6px}
+ .op-list.cat-0 th:nth-child(2){width:15%}
+ .op-types button{font-size:12px;padding-inline:9px}
+}
+@container (max-width:680px){
+ .op-head{padding:14px 14px 6px}
+ .op-head h2{font-size:19px}
+ .op-types{padding:5px 14px 13px;gap:5px}
+ .op-types button{font-size:12px;padding:6px 9px;min-height:35px}
+ .op-link{font-size:12px}
+ .op-list,.op-list tbody{display:block}
+ .op-list thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .op-list tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:14px;border-top:1px solid #dbe5f4;align-items:start}
+ .op-list tr:nth-child(even){background:#f9fbff}
+ .op-list tr>td:nth-child(n){display:block;width:auto;border:0;padding:0;font-size:13px}
+ .op-list tr>td.op-time{grid-column:1/-1;color:#526683;font-size:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:baseline}
+ .op-time small{margin:0}
+ .op-list.cat-all tr>td.op-time{grid-column:2;grid-row:1;display:block;text-align:right}
+ .op-type{grid-column:1;grid-row:1;align-self:center}
+ .op-store,.op-info,.op-need,.op-last{grid-column:1/-1}
+ .op-store small{display:inline;margin-left:6px}
+ .op-sku{grid-column:1}
+ .op-qty{grid-column:2;text-align:right}
+ .op-list tr>td:is(.op-info,.op-need,.op-last){display:block}
+ .op-list tr>td.op-info{border-top:1px dashed #dde6f3;padding-top:7px}
+ .op-info::before,.op-need::before,.op-last::before{content:attr(data-label);display:inline-block;color:#526683;font-size:12px;min-width:77px;margin-right:4px}
+ .op-info small{display:block}
+ .op-hint{display:none}
+ .op-list small,.op-bin{font-size:12px}
+ .op-kind{font-size:13px}
+ .op-recap ol{padding-inline:14px}
+ .op-totals{padding-inline:14px}
+ .op-recap li{grid-template-columns:17px minmax(0,1fr) minmax(68px,auto);gap:7px}
+ .op-value{grid-column:3;grid-row:1;max-width:115px}
+ .op-bar{grid-column:2/-1;height:6px}
+}
+@container (max-width:480px){
+ .op-types{display:grid;grid-template-columns:auto 1fr 1fr}
+ .op-types button{padding-inline:4px;gap:3px}
+ .op-types button svg{display:none}
+ .op-types button:nth-child(4){grid-column:1/3}
+}
+@container (max-width:345px){
+ .op-types button{font-size:11.5px}
+ .op-types,.op-head,.op-list tr{padding-inline:11px}
+ .op-head h2{font-size:17px}
+ .op-kind{gap:3px;font-size:12px}
+ .op-kind svg{display:none}
+ .op-list.cat-all tr>td.op-time{max-width:105px}
+ .op-list tr{column-gap:6px}
+}
+.op-refresh{display:flex;gap:6px;align-items:center;justify-content:center;border:1px solid #cedbf4;border-radius:10px;background:white;min-height:40px;min-width:40px;font-size:12px;font-weight:620;color:#073098}
+.op-refresh:hover{background:#edf4ff}
+.op-refresh:disabled{opacity:.55;cursor:progress}
+@media(prefers-reduced-motion:no-preference){.op-refresh:disabled svg{animation:op-refresh-spin 1.2s linear infinite}}
+@keyframes op-refresh-spin{to{transform:rotate(360deg)}}
+@media(max-width:1100px){.op-refresh span{display:none}}
+@media(max-width:690px){.op-refresh{min-height:37px;min-width:37px}.top-right label{min-width:0}.top-right #range{max-width:calc(100vw - 201px)}}
+@media(max-width:370px){.top-right #range{padding-inline:5px;max-width:calc(100vw - 177px)}.top-right .pill{padding-inline:7px;gap:3px}}
+@container (max-width:680px){
+ .op-list tr>td.op-info[data-label="Bin"]{display:grid;grid-template-columns:66px minmax(0,1fr);gap:2px 9px;align-items:center;justify-items:start}
+ .op-info[data-label="Bin"]::before{grid-column:1}
+ .op-info[data-label="Bin"]>*{grid-column:2}
+ .op-info[data-label="Bin"] .op-bin{max-width:100%}
+ .op-info[data-label="Bin"] .op-hint{display:none}
+}
+
 </style></template><script>(() => {
   const host = document.querySelector('#meruyaDesk');
   const root = host.attachShadow({mode:'open'});
   root.append(document.querySelector('#meruyaSkin').content.cloneNode(true));
   const production = host.dataset.source === 'supabase';
   const paths = {
+    refresh:'M20 10a8 8 0 1 0-.5 6M20 4v6h-6',
     close:'M5 5l14 14M19 5 5 19',
     lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3',
     brand:'M2 18 10 5l4 6 3-4 5 11H2Zm5-3 3-5 3 5m0 0 4-4 2 4',
@@ -4750,12 +4770,12 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     {key:'customer',title:'Customer Order',icon:'cart',color:'#5266d9',pale:'#e7eaff'},
     {key:'datangBarang',title:'Datang Barang',icon:'truck',color:'#da5d1e',pale:'#fff0e5'}
   ];
-  const formNav=[['form-retur','box','Input Retur / EA'],['form-returIn','incoming','Input Retur In'],['form-customer','cart','Input Customer Order'],['form-datang','truck','Input Datang Barang'],['returout-sto-manifest','file','STO & Manifest'],['form-sto-match','link','STO & Inbound'],['customer-done','check','Selesaikan Order'],['legacy-overview','stack','Rincian operasional']];
+  const formNav=[['form-retur','box','Input Retur / EA'],['form-returIn','incoming','Input Retur In'],['form-customer','cart','Input Customer Order'],['form-datang','truck','Input Datang Barang'],['returout-sto-manifest','file','STO & Manifest'],['form-sto-match','link','STO & Inbound'],['customer-done','check','Selesaikan Order']];
   const tabs=[['dashboard','home','Dashboard'],['activity','history','Riwayat']];
   const count=new Intl.NumberFormat('id-ID');
   const dates=new Intl.DateTimeFormat('id-ID',{month:'short',day:'numeric',timeZone:'UTC'});
   const calendarDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'});
-  const today=calendarDate.format(new Date());
+  let today=calendarDate.format(new Date());
   const dateObj=key=>new Date(key+'T12:00:00Z');
   function shift(key,n){const d=dateObj(key);d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
   const dateText=(key,opts)=>dateObj(key).toLocaleDateString('id-ID',{...opts,timeZone:'UTC'});
@@ -4767,16 +4787,15 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     'form-datang':{panel:'formDatangBarang',category:3},
     'form-sto-match':{panel:'formContainerStoMatch',load:()=>loadStoInboundForSite()},
     'returout-sto-manifest':{panel:'tabReturOutStoManifest',load:()=>loadReturOutStoManifestList()},
-    'customer-done':{panel:'tabCustomerOrderDone',load:()=>initializeCustomerOrderDonePage()},
-    'legacy-overview':{panel:'dashboardOverview',load:()=>loadDashboardData()}
+    'customer-done':{panel:'tabCustomerOrderDone',load:()=>initializeCustomerOrderDonePage()}
   };
   const pages=Object.fromEntries([...tabs,...formNav].map(([key,,text])=>[key,text]));
-  const state={page:'dashboard',range:'7',day:today,rows:[],ready:false,error:false,menu:false};
+  const state={page:'dashboard',range:'all',latest:-1,latestLimit:5,recap:-1,day:today,rows:[],ready:false,error:false,menu:false};
   const q=sel=>root.querySelector(sel);
   const nav=(key,im,title)=>'<button type="button" class="nav" data-go="'+key+'">'+icon(im)+'<span>'+title+'</span></button>';
   const node=document.createElement('div');
   node.className='stage';
-  node.innerHTML='<div class="shell"><aside class="rail" id="deskNav"><div class="wordmark"><span class="mpi-logo" role="img" aria-label="Eigerindo MPI"></span></div><span class="side-label">Workspace</span>'+tabs.map(v=>nav(...v)).join('')+('<span class="side-label">Operasional</span>'+(production?formNav:formNav.slice(0,4)).map(v=>nav(...v)).join(''))+'<div class="account"><span class="avatar" aria-hidden="true">EG</span><div><b>Eiger Meruya</b><small>'+(production?'Site 2310':'Pratinjau · Data contoh')+'</small></div></div></aside><main class="work"><div class="mobile-brand" role="banner"><button type="button" data-cmd="menu" aria-expanded="false" aria-controls="mobileMeruyaNav" aria-haspopup="dialog" aria-label="Buka menu">'+icon('menu')+'</button><span class="mpi-logo" role="img" aria-label="Eigerindo MPI"></span><span aria-hidden="true" class="avatar">EG</span></div><header class="top"><div><div class="breadcrumb">Meruya '+icon('chevron',11)+' <span id="crumb"></span></div><h1 id="title"></h1></div><button type="button" class="pill" id="operationHistory" hidden>'+icon('history',15)+'Riwayat</button><div class="top-right"><label><select id="range" aria-label="Periode laporan"><option value="7">7 hari terakhir</option><option value="30">30 hari terakhir</option><option value="all">Semua periode</option></select></label><button type="button" class="pill dark" data-go="form-retur">'+icon('plus',15)+'Input Data</button></div></header><div id="status" aria-live="polite"></div><div id="view"></div><div id="operational" hidden><slot id="operationContent" name="inactive"></slot><slot id="operationSummary" name="inactive-summary"></slot></div></main></div>';
+  node.innerHTML='<div class="shell"><aside class="rail" id="deskNav"><div class="wordmark"><span class="mpi-logo" role="img" aria-label="Eigerindo MPI"></span></div><span class="side-label">Workspace</span>'+tabs.map(v=>nav(...v)).join('')+('<span class="side-label">Operasional</span>'+(production?formNav:formNav.slice(0,4)).map(v=>nav(...v)).join(''))+'<div class="account"><span class="avatar" aria-hidden="true">EG</span><div><b>Eiger Meruya</b><small>'+(production?'Site 2310':'Pratinjau · Data contoh')+'</small></div></div></aside><main class="work"><div class="mobile-brand" role="banner"><button type="button" data-cmd="menu" aria-expanded="false" aria-controls="mobileMeruyaNav" aria-haspopup="dialog" aria-label="Buka menu">'+icon('menu')+'</button><span class="mpi-logo" role="img" aria-label="Eigerindo MPI"></span><span aria-hidden="true" class="avatar">EG</span></div><header class="top"><div><div class="breadcrumb">Meruya '+icon('chevron',11)+' <span id="crumb"></span></div><h1 id="title"></h1></div><button type="button" class="pill" id="operationHistory" hidden>'+icon('history',15)+'Riwayat</button><div class="top-right"><label><select id="range" aria-label="Periode laporan"><option value="7">7 hari terakhir</option><option value="30">30 hari terakhir</option><option value="all">Semua periode</option></select></label><button type="button" class="op-refresh" aria-label="Muat ulang transaksi" title="Muat ulang transaksi" data-cmd="refresh">'+icon('refresh',17)+'<span>Perbarui</span></button><button type="button" class="pill dark" data-go="form-retur">'+icon('plus',15)+'Input Data</button></div></header><div id="status" aria-live="polite"></div><div id="view"></div><div id="operational" hidden><slot id="operationContent" name="inactive"></slot><slot id="operationSummary" name="inactive-summary"></slot></div></main></div>';
   root.append(node);
   q('.account').insertAdjacentHTML('beforeend','<button type="button" class="exit-app" data-cmd="logout"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m-1-8h12m-5-5 5 5-5 5"/></svg>Keluar</button>');
   q('.top').insertAdjacentHTML('afterbegin',lines());
@@ -4854,6 +4873,9 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
   mobile.addEventListener('change',e=>{if(!e.matches&&sheet.open)menu(false)});
 
   function load(payload){
+    const now=calendarDate.format(new Date());
+    if(state.day===today)state.day=now;
+    today=now;
     const rows=[];
     cats.forEach((cat,k)=>{
       for(const row of payload?.[cat.key]?.records||[]){
@@ -4863,16 +4885,39 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
           const t=overviewParseDate(raw);
           if(t){const d=new Date(t);day=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
         }
-        rows.push({source:row,k,day,qty:Number(k===3?row.totalQty:row.qty)||0,site:String(row.namaSite||row.kodeSite||row.site||'—'),article:String(row.skuName||row.noDn||row.noSto||'—'),ref:String(row.noSku||row.noDn||row.noSto||'—'),sort:typeof overviewParseDate==='function'?overviewParseDate(raw):Date.parse(raw)||0});
+        rows.push({source:row,k,day,saved:Date.parse(row.dibuat||row.createdAt||row.timestamp||'')||0,qty:Number(k===3?row.totalQty:row.qty)||0,site:String(row.namaSite||row.kodeSite||row.site||'—'),article:String(row.skuName||row.noDn||row.noSto||'—'),ref:String(row.noSku||row.noDn||row.noSto||'—'),sort:typeof overviewParseDate==='function'?overviewParseDate(raw):Date.parse(raw)||0});
       }
     });
-    state.rows=rows.sort((a,b)=>b.day.localeCompare(a.day)||b.sort-a.sort);
-    state.ready=true;state.error=false;draw();
+    state.rows=rows.sort((a,b)=>b.day.localeCompare(a.day)||b.saved-a.saved||b.sort-a.sort||Number(b.source.rowNumber||0)-Number(a.source.rowNumber||0));
+    const months=[...new Set(state.rows.filter(r=>r.day).map(r=>r.day.slice(0,7)))];
+    const range=q('#range');
+    range.querySelector('optgroup')?.remove();
+    if(months.length){
+      const group=document.createElement('optgroup');
+      group.label='Per bulan';
+      for(const month of months)group.append(new Option(monthLabel(month),month));
+      range.append(group);
+    }
+    if(!['all','7','30'].includes(state.range)&&!months.includes(state.range))state.range='all';
+    state.ready=true;state.loading=false;state.error=false;draw();
   }
   const sum=rows=>rows.reduce((total,r)=>total+r.qty,0);
   function group(rows){const amounts=[0,0,0,0];rows.forEach(r=>amounts[r.k]+=r.qty);return amounts}
-  function filtered(){const first=state.range==='all'?'':shift(today,1-Number(state.range));return state.rows.filter(r=>state.range==='all'||(r.day>=first&&r.day<=today))}
-  function period(){return state.range==='7'?'pekan ini':state.range==='30'?'30 hari terakhir':'seluruh periode'}
+  const monthLabel=month=>dateText(month+'-01',{month:'long',year:'numeric'});
+  function datesInRange(){
+    if(state.range==='all')return null;
+    if(state.range.includes('-')){
+      const from=state.range+'-01',d=dateObj(from);
+      d.setUTCMonth(d.getUTCMonth()+1,0);
+      return {from,to:d.toISOString().slice(0,10)};
+    }
+    return {from:shift(today,1-Number(state.range)),to:today};
+  }
+  function filtered(){
+    const limits=datesInRange();
+    return limits?state.rows.filter(r=>r.day>=limits.from&&r.day<=limits.to):state.rows;
+  }
+  function period(){return state.range==='all'?'seluruh periode':state.range.includes('-')?monthLabel(state.range):state.range+' hari terakhir'}
   const btn=(text,page,cls='pill')=>'<button type="button" class="'+cls+'" data-go="'+page+'">'+text+'</button>';
   const empty=msg=>'<div class="empty">'+msg+'</div>';
   const title=(head,sub,action='')=>'<div class="panelhead"><div><h3>'+head+'</h3><p class="meta">'+sub+'</p></div>'+action+'</div>';
@@ -4896,12 +4941,14 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     return '<svg class="spark" aria-hidden="true" viewBox="0 0 58 28" fill="none"><polyline points="'+points+'" stroke="'+color+'" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>';
   }
   function metrics(rows){return '<div class="metric-grid">'+cats.map((c,k)=>{
-    const items=rows.filter(r=>r.k===k),vals=Array.from({length:7},(_,i)=>sum(items.filter(r=>r.day===shift(today,i-6))));
-    return '<button type="button" class="metric'+(k===2?' accent':'')+'" data-category="'+k+'"><span class="labelrow"><span class="circle">'+icon(c.icon,15)+'</span><span class="unit">PCS</span></span><strong>'+(state.ready?count.format(sum(items)):'—')+'</strong><small>'+c.title+'</small><span class="metric-caption">'+(state.ready?count.format(items.length)+' entri':'Memuat')+'</span>'+spark(vals,k===2?'#ffffff':c.color)+'</button>';
+    const items=rows.filter(r=>r.k===k),end=datesInRange()?.to||today,last=end>today?today:end;
+    const vals=Array.from({length:7},(_,i)=>{const day=shift(last,i-6);return sum(items.filter(r=>r.day===day))});
+    return '<button type="button" class="metric'+(k===2?' accent':'')+'" data-category="'+k+'"><span class="labelrow"><span class="circle">'+icon(c.icon,15)+'</span><span class="unit">PCS</span></span><strong>'+(state.ready?count.format(sum(items)):'—')+'</strong><small>'+c.title+'</small>'+(k<3&&state.ready?'<span class="op-price">'+money(items.reduce((v,r)=>v+amount(r),0))+'</span>':'')+'<span class="metric-caption">'+(state.ready?count.format(items.length)+' entri':'Memuat')+'</span>'+spark(vals,k===2?'#ffffff':c.color)+'</button>';
   }).join('')+'</div>'}
   function buckets(rows){
-    let start=state.range==='all'?[...rows].reverse().find(r=>r.day)?.day||shift(today,-6):shift(today,1-Number(state.range));
-    const end=state.range==='all'&&rows[0]?.day>today?rows[0].day:today;
+    const limits=datesInRange();
+    const start=limits?.from||[...rows].reverse().find(r=>r.day)?.day||shift(today,-6);
+    const end=limits?.to||(rows[0]?.day>today?rows[0].day:today);
     const total=Math.max(1,Math.round((dateObj(end)-dateObj(start))/86400000)+1),width=Math.max(1,Math.ceil(total/7));
     const groups=Array.from({length:Math.ceil(total/width)},(_,i)=>({day:shift(start,i*width),amounts:[0,0,0,0]}));
     for(const r of rows){if(!r.day)continue;const i=Math.floor((dateObj(r.day)-dateObj(start))/86400000/width);if(groups[i])groups[i].amounts[r.k]+=r.qty}
@@ -4912,12 +4959,6 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     const groups=buckets(rows),totals=groups.map(g=>g.amounts.reduce((a,b)=>a+b,0)),max=Math.max(1,...totals);
     const bars=groups.map((g,i)=>'<div class="bar-slot" title="'+escape(dateText(g.day,{day:'numeric',month:'short'})+' · '+cats.map((c,j)=>c.title+' '+g.amounts[j]+' pcs').join(', '))+'"><span class="bar-num">'+count.format(totals[i])+'</span><div class="col" style="height:'+totals[i]/max*82+'%">'+g.amounts.map((n,j)=>'<i style="height:'+(totals[i]?100*n/totals[i]:0)+'%;background:'+cats[j].color+'"></i>').join('')+'</div></div>').join('');
     return '<section class="glass panel">'+title('Volume pergerakan','Jumlah barang per jenis aktivitas (pcs)')+legend()+'<div role="img" aria-label="'+escape('Jumlah per interval dalam pcs: '+groups.map((g,i)=>dates.format(dateObj(g.day))+' '+totals[i]).join(', '))+'"><div class="plot-area dashboard-plot">'+bars+'</div><div class="xticks">'+groups.map(g=>'<span>'+dates.format(dateObj(g.day))+'</span>').join('')+'</div></div></section>';
-  }
-  function recent(rows){return '<section class="glass panel">'+title('Aktivitas terbaru','Entri terakhir pada periode ini',btn('Riwayat','activity','textlink'))+'<div class="rows">'+(rows.length?rows.slice(0,4).map(r=>{const c=cats[r.k];return '<div class="row"><span class="rowicon" style="background:'+c.pale+';color:'+c.color+'">'+icon(c.icon,15)+'</span><div class="rowtext"><b>'+escape(r.site)+'</b><small>'+c.title+' · '+(r.day?dates.format(dateObj(r.day)):'—')+'</small></div><span class="amount">'+count.format(r.qty)+' pcs</span></div>'}).join(''):empty('Belum ada aktivitas pada periode ini.'))+'</div></section>'}
-  function ranking(rows){
-    const bySite=new Map();rows.forEach(r=>bySite.set(r.site,(bySite.get(r.site)||0)+r.qty));
-    const sorted=[...bySite].sort((a,b)=>b[1]-a[1]);const max=Math.max(1,sorted[0]?.[1]||0);
-    return '<section class="glass panel">'+title('Volume per site','Site / toko menurut jumlah barang')+(sorted.length?sorted.map(([name,amount],i)=>'<div class="rank"><span>'+escape(name)+'</span><div class="track"><i style="width:'+100*amount/max+'%;background:'+cats[i%4].color+'"></i></div><b>'+count.format(amount)+'</b></div>').join(''):empty('Belum ada site pada periode ini.'))+'</section>';
   }
   function distribution(rows){const values=group(rows),total=sum(rows);let offset=0;
     const stops=values.map((v,i)=>{const start=offset;offset+=total?100*v/total:0;return cats[i].color+' '+start+'% '+offset+'%'}).join(',');
@@ -5007,12 +5048,105 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     historyState.limit=25;
     q('#historyRows').innerHTML=historyItems();
   }
+  // Dashboard utama. "tanggal" menentukan periode, "dibuat" menentukan urutan simpan.
+  const savedTime = new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const labelFor=k=>k<0?'Semua':k===0?'Retur Out / EA':cats[k].title;
+  const amount=r=>Number(r.source.totalHarga??r.source.totalPrice??r.source.value??r.source.subtotal)||0;
+  const money=n=>'Rp '+count.format(n);
+  function typeSelector(group,selected){
+    return '<div class="op-types" role="group" aria-label="'+(group==='latest'?'Jenis transaksi terbaru':'Jenis rekap site')+'">'+
+      [-1,0,1,2,3].map(k=>'<button type="button" data-'+group+'="'+k+'" aria-pressed="'+(k===selected)+'">'+
+        (k<0?'':icon(cats[k].icon,15))+labelFor(k)+'</button>').join('')+'</div>';
+  }
+  function savedBin(r){
+    // Gunakan lokasi ketika transaksi disimpan, tanpa membaca persediaan saat ini.
+    const a=r.source, bins=Array.isArray(a.alokasi_bin)?a.alokasi_bin.filter(b=>String(b?.bin??'').trim()):[];
+    const line=(code,qty,zone,status)=>'<span class="op-bin"><b>'+escape(code)+'</b>'+
+      (Number(qty)>0?' × '+count.format(qty):'')+'</span>'+
+      ([zone,status].filter(Boolean).length?'<small>'+escape([zone,status].filter(Boolean).join(' · '))+'</small>':'');
+    if(bins.length)return bins.map(b=>line(b.bin,b.qty,b.zone,b.status)).join('');
+    const text=String(a.bin||'').trim()||String(a.rincianBin||'').trim();
+    return text && text!=='Belum tercatat'?line(text):'<span class="op-muted">Belum tercatat</span>';
+  }
+  function transactionCells(r,all){
+    const a=r.source,k=r.k;
+    const stamp=r.saved?calendarDate.format(new Date(r.saved)):r.day;
+    const date=stamp?dateText(stamp,{day:'numeric',month:'short',year:'numeric'}):'—';
+    const time=r.saved?savedTime.format(new Date(r.saved))+' WIB':'';
+    const small=v=>v?'<small>'+escape(v)+'</small>':'';
+    const strong=v=>'<b>'+escape(v||'—')+'</b>';
+    const kind=k===0?(String(a.kebutuhan||'').trim().toUpperCase().startsWith('EA')?'EA':'Retur Out'):labelFor(k);
+    const tag='<span class="op-kind kind-'+k+'">'+icon(cats[k].icon,14)+kind+'</span>';
+    const when=strong(date)+small(time)+(r.day&&stamp!==r.day?small('Transaksi '+dateText(r.day,{day:'numeric',month:'short',year:'numeric'})):'');
+    const store=strong(a.kodeSite||a.site)+small(r.site);
+    const item=k===3?strong('DN '+(a.noDn||'—'))+small('STO '+(a.noSto||'—')):strong(r.ref)+small(r.article);
+    const qty='<b>'+count.format(r.qty)+'</b> pcs';
+    const who=a.reqByName||a.reqBy||'—';
+    const cust=displayValue(r,'namaCust');
+    const inbound=a.inbound||a.noInbound||'—';
+    const details=k===0?['Bin',savedBin(r)]:k===1?['No. STO',strong(a.noSto)]:k===2?['Pelanggan',strong(cust)]:['Ekspedisi',strong(a.ekspedisi)];
+    const last=k===0?['Req by',escape(who)]:k===2?['No. WA',escape(displayValue(r,'noCust')||'—')]:['Inbound',escape(inbound)];
+    const cells=[['Disimpan',when,'time']];
+    if(all)cells.push(['Jenis',tag,'type']);
+    cells.push(['Site',store,'store'],[k===3?'Dokumen':'Artikel',item,'sku'],['Qty',qty,'qty']);
+    if(all){
+      cells.push([details[0],'<span class="op-hint">'+details[0]+'</span>'+details[1]+
+        (k!==2 && last[1]!=='-' && last[1]!=='—'?'<small>'+last[0]+' · '+last[1]+'</small>':''),'info']);
+    }else{
+      cells.push([...details,'info']);
+      if(k===0)cells.push(['Kebutuhan',escape(a.kebutuhan||kind),'need']);
+      cells.push([...last,'last']);
+    }
+    return '<tr>'+cells.map(([name,value,cls])=>'<td class="op-'+cls+'" data-label="'+name+'">'+value+'</td>').join('')+'</tr>';
+  }
+  function latestPanel(rows){
+    const k=state.latest,all=k===-1;
+    const list=(all?rows.slice():rows.filter(r=>r.k===k)).sort((a,b)=>
+      (b.saved||b.sort)-(a.saved||a.sort)||Number(b.source.rowNumber||0)-Number(a.source.rowNumber||0));
+    const head=['Disimpan',...(all?['Jenis']:[]),'Site',k===3?'DN / STO':all?'Artikel / Dokumen':'SKU / Artikel','Qty',
+       ...(all?['Rincian']:k===0?['Bin','Kebutuhan','Req by']:k===1?['No. STO','Inbound']:k===2?['Pelanggan','No. WA']:['Ekspedisi','Inbound'])];
+    const action=all?'':'<button class="op-link" type="button" data-category="'+k+'">Lihat semua '+icon('chevron',14)+'</button>';
+    const max=state.latestLimit;
+    const more=all&&list.length>5?'<div class="op-more"><button class="op-link" type="button" data-cmd="show-latest">'+
+       (max<list.length?'Tampilkan '+Math.min(5,list.length-max)+' lagi':'Tampilkan lebih sedikit')+'</button></div>':'';
+    return '<section class="glass op-card" id="opLatest" aria-labelledby="opTitle">'+
+      '<div class="op-head"><h2 id="opTitle">Transaksi Terbaru</h2>'+action+'</div>'+
+      typeSelector('latest',k)+
+      (list.length?'<table class="op-list cat-'+(all?'all':k)+'" aria-label="Transaksi terbaru · '+labelFor(k)+'"><thead><tr>'+
+        head.map(t=>'<th scope="col">'+t+'</th>').join('')+'</tr></thead><tbody>'+
+        list.slice(0,max).map(r=>transactionCells(r,all)).join('')+'</tbody></table>'+more:
+        empty(state.error?'Data belum tersedia.':!state.ready?'Memuat transaksi…':'Belum ada transaksi pada periode ini.'))+'</section>';
+  }
+  function sitePanel(rows){
+    const k=state.recap,bySite=new Map(),all=k===-1;
+    for(const r of rows){
+      if(!all && r.k!==k)continue;
+      const code=r.source.kodeSite||r.source.site||'',key=code||r.site;
+      if(!bySite.has(key))bySite.set(key,{code,site:r.site,qty:0,value:0,ea:0});
+      const entry=bySite.get(key);
+      entry.qty+=r.qty;entry.value+=amount(r);
+      if(r.k===0 && String(r.source.kebutuhan||'').trim().toUpperCase().startsWith('EA'))entry.ea+=r.qty;
+    }
+    const sites=[...bySite.values()].sort((a,b)=>b.qty-a.qty||a.site.localeCompare(b.site,'id'));
+    const maximum=sites[0]?.qty||1;
+    const body=(all?sites:sites.slice(0,10)).map((s,i)=>{
+      const values=k===0?[s.qty-s.ea,s.ea]:[s.qty];
+      const split=k===0?'<small>Retur '+count.format(s.qty-s.ea)+' · EA '+count.format(s.ea)+'</small>':'';
+      return '<li><span class="op-no">'+(i+1)+'</span><div class="op-name"><b>'+escape([s.code,s.site].filter(Boolean).join(' · '))+'</b>'+split+'</div>'+
+        '<div class="op-bar" aria-hidden="true">'+values.map(v=>'<i style="width:'+(100*v/maximum)+'%"></i>').join('')+'</div>'+
+        '<div class="op-value"><b>'+count.format(s.qty)+' pcs</b>'+(!all&&k<3?'<small>'+money(s.value)+'</small>':'')+'</div></li>';
+    }).join('');
+    return '<section class="glass op-card op-recap" id="opSites" aria-labelledby="dashboardSites">'+
+      '<div class="op-head"><h2 id="dashboardSites" tabindex="-1">Qty per Site / Toko</h2>'+
+      (all?'':'<button type="button" class="op-link" data-category="'+k+'">Lihat semua '+icon('chevron',14)+'</button>')+'</div>'+
+      typeSelector('recap',k)+'<div class="op-totals"><b>'+(all?'Semua site':'Top 10 · '+labelFor(k))+'</b>'+
+      (k===0?'<span>'+dot('#073098')+'Retur '+dot('#5ea5ff')+'EA</span>':'')+'</div>'+
+      (body?'<ol>'+body+'</ol>':empty('Belum ada data site pada periode ini.'))+'</section>';
+  }
   function dashboard(rows){
-    return '<div class="lead">'+hero(rows)+calendar()+'</div>'+metrics(rows)+
+    return latestPanel(rows)+metrics(rows)+'<div class="lead">'+hero(rows)+calendar()+'</div>'+
       '<section class="dashboard-section" aria-labelledby="dashboardAnalytics"><h2 id="dashboardAnalytics" tabindex="-1">Analitik</h2>'+
-      '<div class="lower">'+chart(rows)+recent(rows)+'</div></section>'+
-      '<section class="dashboard-section" aria-labelledby="dashboardSites"><h2 id="dashboardSites" tabindex="-1">Site / Toko</h2>'+
-      '<div class="lower">'+ranking(rows)+distribution(rows)+'</div></section>';
+      '<div class="lower">'+chart(rows)+distribution(rows)+'</div></section>'+sitePanel(rows);
   }
   function draw(){
     const rows=filtered();
@@ -5020,6 +5154,7 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     const inOperation=Boolean(operation);
     const siteMode=window.Meruya.siteMode;
     q('.top-right').hidden=state.page!=='dashboard';
+    q('.op-refresh').disabled=Boolean(state.loading)||(!state.ready&&!state.error);
     q('.top').classList.toggle('operation-heading',inOperation);
     q('.top .texture').toggleAttribute('hidden',!inOperation);
     q('#operationContent').name=operation?.panel||'inactive';
@@ -5032,7 +5167,7 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     q('#range').value=state.range;q('#crumb').textContent=inOperation?'Operasional':pages[state.page];
     q('#title').textContent=state.page==='dashboard'?'Dashboard Meruya':state.page==='activity'?'Riwayat Transaksi':pages[state.page];
     root.querySelectorAll('.nav').forEach(n=>{n.classList.toggle('active',n.dataset.go===state.page);if(n.dataset.go===state.page)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});
-    q('#status').innerHTML=state.error?'<div class="status error">Data toko gagal dimuat. <button type="button" data-cmd="retry" class="textlink">Coba lagi</button></div>':(!state.ready?'<div class="status">Mengambil data toko…</div>':'');
+    q('#status').innerHTML=state.error?'<div class="status error">Data toko gagal dimuat. <button type="button" data-cmd="retry" class="textlink">Coba lagi</button></div>':((state.loading||!state.ready)?'<div class="status">Mengambil data toko…</div>':'');
     if(inOperation)return;
     const content=state.page==='activity'?history():dashboard(rows);
     q('#view').innerHTML='<div class="block">'+content+'</div>';
@@ -5112,6 +5247,24 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
       }
       return;
     }
+    if(b.dataset.cmd==='refresh'&&!window.Meruya.siteMode){
+      state.loading=true;state.error=false;draw();window.loadDashboardData();return;
+    }
+    if(b.dataset.latest!==undefined||b.dataset.cmd==='show-latest'){
+      const selected=b.dataset.latest;
+      if(selected!==undefined){state.latest=Number(selected);state.latestLimit=5}
+      else {const n=filtered().length;state.latestLimit=state.latestLimit<n?state.latestLimit+5:5}
+      q('#opLatest').outerHTML=latestPanel(filtered());
+      const target=selected!==undefined?'[data-latest="'+state.latest+'"]':'[data-cmd="show-latest"]';
+      q(target)?.focus({preventScroll:true});
+      return;
+    }
+    if(b.dataset.recap!==undefined){
+      state.recap=Number(b.dataset.recap);
+      q('#opSites').outerHTML=sitePanel(filtered());
+      q('[data-recap="'+state.recap+'"]')?.focus({preventScroll:true});
+      return;
+    }
     if(b.dataset.historyTab!==undefined){
       historyState.tab=Number(b.dataset.historyTab);historyState.limit=25;draw();
       q('[data-history-tab="'+historyState.tab+'"]')?.focus();return;
@@ -5127,7 +5280,10 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
       q('[data-hfilter="text"]').focus();return;
     }
     if(b.dataset.go)return go(b.dataset.go);
-    if(b.dataset.category!==undefined)return go('activity',b.dataset.category);
+    if(b.dataset.category!==undefined){
+      if(state.page==='dashboard')historyState.filters[Number(b.dataset.category)]={...datesInRange()};
+      return go('activity',b.dataset.category);
+    }
     if(b.dataset.day){state.day=b.dataset.day;q('.calendar').outerHTML=calendar();q('[data-day="'+state.day+'"]').focus();return}
     switch(b.dataset.cmd){case 'menu':menu(true);break;case 'close':menu(false);break;case 'more':{
       const previous=q('#historyRows .scroller');
@@ -5140,7 +5296,7 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     };case 'retry':state.error=false;draw();window.loadDashboardData();break}
   });
   root.addEventListener('change',e=>{
-    if(e.target.id==='range'){state.range=e.target.value;draw()}
+    if(e.target.id==='range'){state.range=e.target.value;state.latestLimit=5;draw()}
   });
   root.addEventListener('input',e=>{
     const name=e.target.dataset.hfilter;
@@ -5149,7 +5305,7 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     refreshHistoryTable();
   });
   window.meruyaPanel={load,go,setupSiteNavigation,
-    home:()=>go('dashboard'),error:()=>{state.error=true;draw()}};
+    home:()=>go('dashboard'),error:()=>{state.loading=false;state.error=true;draw()}};
   draw();
   host.dataset.ready='true';
   
@@ -5571,9 +5727,6 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
   let chartReturInEkspedisiInstance = null;
   let chartReturInPicInstance = null;
   let chartReturInTrendInstance = null;
-  let overviewChartReturInstance = null;
-  let overviewChartReturInInstance = null;
-  let overviewChartCustomerInstance = null;
   const rowTimers = new WeakMap();
 
   let dashboardCache = { retur: {records:[]}, returIn: {records:[]}, customer: {records:[]}, datangBarang: {records:[]} };
@@ -5761,33 +5914,10 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     openSidebarPage(tab === 'dashboard' ? 'dashboard' : 'form-retur');
   }
 
-  function showDashboardOverview() {
-    const overview = byId('dashboardOverview');
-    const detailNav = byId('dashboardDetailNav');
-    if (overview) { overview.classList.remove('hidden'); overview.style.display = 'block'; }
-    if (detailNav) { detailNav.classList.add('hidden'); detailNav.style.display = 'none'; }
-    ['dashContainerRetur','dashContainerReturIn'].forEach(id => {
-      const el = byId(id);
-      if (el) { el.classList.add('hidden'); el.style.display = 'none'; }
-    });
-    window.scrollTo({top:0, behavior:'smooth'});
-  }
-
-  function openDashboardDetail(sub) {
-    // RETUR / EA belum memiliki container dashboard detail tersendiri.
-    // Saat tombol "Lihat Detail" diklik, arahkan ke halaman Riwayat
-    // dan langsung buka tab sesuai jenis transaksi agar datanya benar-benar terlihat.
-    if (sub === 'retur' || sub === 'returIn' || sub === 'customer') {
-      const category={retur:0,returIn:1,customer:2};
-      window.meruyaPanel.go('activity',category[sub]);
-      return;
-    }
-  }
+  function showDashboardOverview(){window.meruyaPanel.home()}
 
   function switchSubDashboard(sub) {
-    const overview = byId('dashboardOverview');
     const detailNav = byId('dashboardDetailNav');
-    if (overview) { overview.classList.add('hidden'); overview.style.display = 'none'; }
     if (detailNav) { detailNav.classList.remove('hidden'); detailNav.style.display = 'flex'; }
 
     ['dashContainerRetur','dashContainerReturIn'].forEach(id => {
@@ -7665,7 +7795,7 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
 
       safe("datang", () => renderDatangBarangDashboard(data.datangBarang?.records || []));
       safe("history", () => renderHistoryPage(dashboardCache));
-      safe("overview", () => renderDashboardOverview(data, byId("dashboardMonthFilter")?.value || "ALL"));
+
 
       safe("returIn", () => {
         const returInRecords = data.returIn?.records || [];
@@ -7719,222 +7849,6 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
 
     const d = new Date(raw);
     return Number.isNaN(d.getTime()) ? 0 : d.getTime();
-  }
-
-  function overviewMonthKey(value) {
-    const t = overviewParseDate(value);
-    if (!t) return '';
-    const d = new Date(t);
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-  }
-
-  function overviewMonthLabel(key) {
-    if (!key || key === 'ALL') return 'Semua Periode';
-    const [y,m] = key.split('-');
-    const names = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-    return (names[Number(m)-1] || m) + ' ' + y;
-  }
-
-  function overviewFilterRecords(records, month) {
-    const rows = Array.isArray(records) ? records : [];
-    return month === 'ALL' ? rows : rows.filter(r => overviewMonthKey(r?.tanggal) === month);
-  }
-
-  function overviewGroup(rows, valueKey) {
-    const map = {};
-    rows.forEach(r => {
-      const label = String(r?.namaSite || r?.site || '-').trim() || '-';
-      const value = valueKey ? (Number(r?.[valueKey]) || 0) : 0;
-      map[label] = (map[label] || 0) + value;
-    });
-    return Object.entries(map).map(([label,value]) => ({label,value})).sort((a,b)=>b.value-a.value);
-  }
-
-  function overviewReturType(r) { return historyJenisRetur(r); }
-
-  function overviewPrice(r, keys) {
-    for (const k of keys) {
-      if (r && r[k] !== undefined && r[k] !== null && r[k] !== '') return Number(r[k]) || 0;
-    }
-    return 0;
-  }
-
-  function fillOverviewTable(id, rowsHtml, colspan) {
-    const el = byId(id);
-    if (!el) return;
-    el.innerHTML = rowsHtml || `<tr><td colspan="${colspan}" class="overview-empty">Belum ada data</td></tr>`;
-  }
-
-  function renderOverviewBarChart(instance, canvasId, labels, datasets) {
-    const canvas = byId(canvasId);
-    if (!canvas || typeof Chart === 'undefined') return instance;
-    if (instance) instance.destroy();
-    return new Chart(canvas, {
-      type:'bar',
-      data:{labels, datasets},
-      options:{
-        responsive:true, maintainAspectRatio:false,
-        plugins:{legend:{display:datasets.length>1, position:'top', labels:{font:{size:9,weight:'bold'}, boxWidth:12}}},
-        scales:{
-          x:{grid:{color:'#e8edf3'}, ticks:{font:{size:8}, maxRotation:0}},
-          y:{grid:{color:'#eef2f7'}, ticks:{font:{size:8}}, beginAtZero:true}
-        },
-        animation:{duration:1100,easing:'easeOutQuart'}
-      }
-    });
-  }
-
-  function renderDashboardOverview(data, month='ALL') {
-    data = data || dashboardCache || {};
-    const returAll = data.retur?.records || [];
-    const returInAll = data.returIn?.records || [];
-    const custAll = data.customer?.records || [];
-
-    const select = byId('dashboardMonthFilter');
-    if (select) {
-      const months = new Set();
-      [...returAll,...returInAll,...custAll].forEach(r => {
-        const k = overviewMonthKey(r?.tanggal);
-        if (k) months.add(k);
-      });
-      const sortedMonths = [...months].sort().reverse();
-      const current = month || 'ALL';
-      select.innerHTML = '<option value="ALL">Semua Periode</option>' +
-        sortedMonths.map(k => `<option value="${k}">${overviewMonthLabel(k)}</option>`).join('');
-      select.value = sortedMonths.includes(current) || current === 'ALL' ? current : 'ALL';
-      month = select.value;
-    }
-
-    const retur = overviewFilterRecords(returAll, month);
-    const returIn = overviewFilterRecords(returInAll, month);
-    const customer = overviewFilterRecords(custAll, month);
-
-    const returQty = retur.filter(r=>overviewReturType(r)==='RETUR').reduce((s,r)=>s+(Number(r?.qty)||0),0);
-    const eaQty = retur.filter(r=>overviewReturType(r)==='EA').reduce((s,r)=>s+(Number(r?.qty)||0),0);
-    const returValue = retur.filter(r=>overviewReturType(r)==='RETUR').reduce((s,r)=>s+overviewPrice(r,['totalPrice','value','subtotal']),0);
-    const eaValue = retur.filter(r=>overviewReturType(r)==='EA').reduce((s,r)=>s+overviewPrice(r,['totalPrice','value','subtotal']),0);
-    const returTotalQty = returQty + eaQty;
-    const returTotalValue = returValue + eaValue;
-    const returInQty = returIn.reduce((s,r)=>s+(Number(r?.qty)||0),0);
-    const returInValue = returIn.reduce((s,r)=>s+overviewPrice(r,['value','totalPrice','subtotal']),0);
-    const customerQty = customer.reduce((s,r)=>s+(Number(r?.qty)||0),0);
-    const customerValue = customer.reduce((s,r)=>s+overviewPrice(r,['totalHarga','totalPrice','value','subtotal']),0);
-
-    if (byId('overviewReturQty')) byId('overviewReturQty').innerText = returTotalQty.toLocaleString('id-ID');
-    if (byId('overviewReturValue')) byId('overviewReturValue').innerText = formatRupiah(returTotalValue);
-    if (byId('overviewReturInQty')) byId('overviewReturInQty').innerText = returInQty.toLocaleString('id-ID');
-    if (byId('overviewReturInValue')) byId('overviewReturInValue').innerText = formatRupiah(returInValue);
-    if (byId('overviewCustomerQty')) byId('overviewCustomerQty').innerText = customerQty.toLocaleString('id-ID');
-    if (byId('overviewCustomerValue')) byId('overviewCustomerValue').innerText = formatRupiah(customerValue);
-
-    const rMap = {};
-    retur.forEach(r => {
-      const site=String(r?.namaSite||'-').trim()||'-';
-      const q=Number(r?.qty)||0;
-      const type=overviewReturType(r);
-      if(!rMap[site]) rMap[site]={retur:0,ea:0};
-      if(type==='EA') rMap[site].ea += q; else rMap[site].retur += q;
-    });
-    const rSites = Object.entries(rMap).map(([label,v])=>({
-      label,value:(v.retur||0)+(v.ea||0),retur:v.retur||0,ea:v.ea||0
-    })).sort((a,b)=>b.value-a.value).slice(0,10);
-
-    overviewChartReturInstance = renderOverviewBarChart(
-      overviewChartReturInstance,'overviewChartRetur',rSites.map(x=>x.label),[
-        {label:'Retur',data:rSites.map(x=>x.retur),backgroundColor:'#073098',borderRadius:6},
-        {label:'EA',data:rSites.map(x=>x.ea),backgroundColor:'#1769e0',borderRadius:6}
-      ]
-    );
-
-    const riSites = overviewGroup(returIn,'qty').slice(0,10);
-    overviewChartReturInInstance = renderOverviewBarChart(
-      overviewChartReturInInstance,'overviewChartReturIn',riSites.map(x=>x.label),[
-        {label:'Retur In',data:riSites.map(x=>x.value),backgroundColor:'#12a86b',borderRadius:6}
-      ]
-    );
-
-    const cSites = overviewGroup(customer,'qty').slice(0,10);
-    overviewChartCustomerInstance = renderOverviewBarChart(
-      overviewChartCustomerInstance,'overviewChartCustomer',cSites.map(x=>x.label),[
-        {label:'Customer Order',data:cSites.map(x=>x.value),backgroundColor:'#6d3df5',borderRadius:6}
-      ]
-    );
-
-    // TOP 10 RETUR / EA: hanya dari data Retur / EA, dikelompokkan per site.
-    const rRows = Object.entries(rMap).map(([site,v])=>({
-      site,retur:v.retur||0,ea:v.ea||0,total:(v.retur||0)+(v.ea||0),
-      price:retur.filter(r=>(String(r?.namaSite||'-').trim()||'-')===site)
-        .reduce((s,r)=>s+overviewPrice(r,['totalPrice','value','subtotal']),0)
-    })).sort((a,b)=>b.total-a.total).slice(0,10);
-    fillOverviewTable('overviewTableRetur',
-      rRows.map((x,i)=>`<tr><td>${i+1}</td><td><b>${safeText(x.site)}</b></td><td>${x.retur.toLocaleString('id-ID')}</td><td>${x.ea.toLocaleString('id-ID')}</td><td>${formatRupiah(x.price)}</td></tr>`).join(''),5);
-
-    const riMap = {};
-    returIn.forEach(r=>{
-      const site=String(r?.namaSite||'-').trim()||'-';
-      if(!riMap[site])riMap[site]={qty:0,price:0};
-      riMap[site].qty += Number(r?.qty)||0;
-      riMap[site].price += overviewPrice(r,['value','totalPrice','subtotal']);
-    });
-    // TOP 10 RETUR IN: hanya dari data Retur In, dikelompokkan per site.
-    const riRows = Object.entries(riMap).map(([site,v])=>({site,...v}))
-      .sort((a,b)=>b.qty-a.qty).slice(0,10);
-    fillOverviewTable('overviewTableReturIn',
-      riRows.map((x,i)=>`<tr><td>${i+1}</td><td><b>${safeText(x.site)}</b></td><td>${x.qty.toLocaleString('id-ID')}</td><td>${formatRupiah(x.price)}</td></tr>`).join(''),4);
-
-    const cMap = {};
-    customer.forEach(r=>{
-      const site=String(r?.namaSite||'-').trim()||'-';
-      if(!cMap[site])cMap[site]={qty:0,price:0};
-      cMap[site].qty += Number(r?.qty)||0;
-      cMap[site].price += overviewPrice(r,['totalHarga','totalPrice','value','subtotal']);
-    });
-    // TOP 10 CUSTOMER ORDER: hanya dari data Customer Order, dikelompokkan per site.
-    const cRows = Object.entries(cMap).map(([site,v])=>({site,...v}))
-      .sort((a,b)=>b.qty-a.qty).slice(0,10);
-    fillOverviewTable('overviewTableCustomer',
-      cRows.map((x,i)=>`<tr><td>${i+1}</td><td><b>${safeText(x.site)}</b></td><td>${x.qty.toLocaleString('id-ID')}</td><td>${formatRupiah(x.price)}</td></tr>`).join(''),4);
-
-    // TRANSAKSI TERBARU: selalu mengikuti TANGGAL REALTIME perangkat.
-    // Contoh: jika hari ini tanggal 12, yang ditampilkan hanya transaksi tanggal 12.
-    // Jika belum ada transaksi tanggal 12, tabel menampilkan "Belum ada data"
-    // dan TIDAK mundur mengambil transaksi tanggal 11/10. Data sumber tidak diubah.
-    function realtimeDateKey(date = new Date()){
-      return date.getFullYear() + '-' +
-        String(date.getMonth() + 1).padStart(2,'0') + '-' +
-        String(date.getDate()).padStart(2,'0');
-    }
-
-    function recent(rows){
-      const todayKey = realtimeDateKey(new Date());
-      const list = Array.isArray(rows) ? [...rows] : [];
-
-      const sameDate = list.filter(r => {
-        const t = overviewParseDate(r?.tanggal);
-        if (!t) return false;
-        return realtimeDateKey(new Date(t)) === todayKey;
-      });
-
-      return sameDate
-        .sort((a,b)=>{
-          const tb = overviewParseDate(b?.timestamp || b?.createdAt || b?.updatedAt || b?.tanggal);
-          const ta = overviewParseDate(a?.timestamp || a?.createdAt || a?.updatedAt || a?.tanggal);
-          return tb - ta;
-        })
-        .slice(0,5);
-    }
-    const realtimeDateEl = byId('overviewRealtimeDate');
-    if (realtimeDateEl) {
-      realtimeDateEl.innerText = new Date().toLocaleDateString('id-ID', {day:'numeric', month:'long', year:'numeric'});
-    }
-
-    const rr=recent(retur), rir=recent(returIn), cr=recent(customer);
-    fillOverviewTable('overviewRecentRetur',
-      rr.map(r=>`<tr><td>${safeText(r.kodeSite || '-')}</td><td>${safeText(r.namaSite || '-')}</td><td>${safeText(r.noSku || '-')}</td><td>${safeText(r.skuName || '-')}</td><td class="recent-qty">${Number(r.qty)||0}</td><td><b>${overviewReturType(r)}</b></td><td>${safeText(r.reqByName || r.reqBy || '-')}</td></tr>`).join(''),7);
-    fillOverviewTable('overviewRecentReturIn',
-      rir.map(r=>`<tr><td>${safeText(r.kodeSite || '-')}</td><td>${safeText(r.namaSite || '-')}</td><td>${safeText(r.noSku || '-')}</td><td>${safeText(r.skuName || '-')}</td><td class="recent-qty">${Number(r.qty)||0}</td><td>${safeText(r.noSto || '-')}</td><td>${safeText(r.inbound || '-')}</td></tr>`).join(''),7);
-    fillOverviewTable('overviewRecentCustomer',
-      cr.map(r=>`<tr><td>${safeText(r.namaCust || '-')}</td><td>${safeText(r.noCust || '-')}</td><td>${safeText(r.kodeSite || '-')}</td><td>${safeText(r.namaSite || '-')}</td><td>${safeText(r.noSku || '-')}</td><td>${safeText(r.skuName || '-')}</td><td class="recent-qty">${Number(r.qty)||0}</td></tr>`).join(''),7);
   }
 
   function renderTableRetur(records) {
