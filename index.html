@@ -2676,10 +2676,14 @@ input[name="inQty[]"] {
 #meruyaDesk .mf-form :is(.artikel-row,.artikel-row-in) {display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(72px,.48fr) minmax(90px,.78fr) 40px!important;align-items:end!important;gap:10px!important;min-width:0;padding:14px!important;margin:0 0 8px!important;border:1px solid #e5d5d6!important;border-radius:14px!important;background:#f6eeec!important;box-shadow:none!important}
 #meruyaDesk .mf-form :is(.artikel-row,.artikel-row-in)>div {grid-column:auto!important;min-width:0;padding:0!important;max-width:100%}
 #meruyaDesk .mf-form :is(.artikel-row,.artikel-row-in)>div:last-of-type {justify-self:end;align-self:end}
+#meruyaDesk .mf-form input[aria-invalid=true] {border-color:#a62b44!important}
+#meruyaDesk .mf-form .site-feedback:not(:empty) {display:block;margin-top:4px;color:#9b243e;font:500 .8rem/1.4 Inter,system-ui,sans-serif}
+#meruyaDesk .mf-form .site-retry {background:none;color:#782e4b;border:0;text-decoration:underline;font-weight:600;cursor:pointer;padding:6px 0}
 #meruyaDesk .mf-form .sku-bin-status {grid-column:1/-1;display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;min-width:0;padding-top:8px;border-top:1px solid #e5d5d6;color:#533942;font-size:.86rem}
 #meruyaDesk .mf-form .sku-bin-values {display:inline-flex;flex-wrap:wrap;gap:6px;max-width:100%;overflow-wrap:anywhere}
 #meruyaDesk .mf-form .sku-bin-entry.bin-ok {color:#18523e;border-color:#add8c4;background:#eef8f4}
 #meruyaDesk .mf-form .sku-bin-entry.bin-kurang {color:#922a25;border-color:#e2b39f;background:#fff2eb}
+#meruyaDesk .mf-form #infoBinSite:not([hidden]) {margin:0 0 10px;color:#69334b!important}
 #meruyaDesk #hasilBinRetur:not(:empty) {padding:10px 12px;border:1px solid #c9dacf;border-radius:12px;margin-bottom:12px;font:500 .87rem/1.55 Inter,system-ui,sans-serif;background:#f2f8f3;color:#23523d;overflow-wrap:anywhere;max-height:175px;overflow:auto}
 #meruyaDesk .mf-form .sku-bin-entry {border-radius:8px;background:#fff9f4;border:1px solid #e5d5d6;padding:2px 8px}
 #meruyaDesk .mf-form :is(.artikel-row,.artikel-row-in) button {width:40px;padding:0!important;font-size:1rem!important}
@@ -2707,7 +2711,7 @@ input[name="inQty[]"] {
   #meruyaDesk .mf-form .mf-actions button {width:100%}
 }
 @media(max-width:470px){
-  #meruyaDesk .mf-form .mf-fields > div:has(#datangNamaSite,#inNamaSite,#returNamaSite) {grid-column:1/-1}
+  #meruyaDesk .mf-form .mf-fields > div:has(#datangNamaSite,#inKodeSite,#inNamaSite,#returNamaSite) {grid-column:1/-1}
   #meruyaDesk .mf-form .mf-toolbar {align-items:flex-start}
 }
 @media(max-width:350px){
@@ -2768,7 +2772,7 @@ window.Meruya = (() => {
   const dashboardSite = '2310';
   let client, user, activeSite = null;
   let dashboardAllowed = false;
-  const siteMethods = new Set(['getSiteData','getArtikelData','getBinStatus','addRecord','addReturIn','addCustomerOrder','saveDatangBarang']);
+  const siteMethods = new Set(['getSiteData','getArtikelData','getBinStatus','addRecord']);
   const pending = new Map();
   const $ = id => document.getElementById(id);
   function unwrap(result) {
@@ -2797,12 +2801,12 @@ window.Meruya = (() => {
     if (Array.isArray(row.alokasi_bin) && row.alokasi_bin.length) {
       return row.alokasi_bin.map(v=>[v.zone,v.bin+' × '+v.qty,v.status].filter(Boolean).join(' · ')).join(' / ');
     }
-    return row.bin || (row.kode_site==='2310' && row.jenis==='retur' ? 'Belum tercatat' : '');
+    return row.bin || (row.jenis==='retur' ? 'Belum tercatat' : '');
   }
   function record(row) {
     const d=row.detail||{}, harga=Number(row.harga), qty=Number(row.qty), total=harga*qty;
     return {...d,bin:row.bin||'',rincianBin:binLabel(row),statusStok:row.status_stok||'',
-      bisaAlokasi:row.jenis==='retur' && row.kode_site==='2310' && row.status_stok===null &&
+      bisaAlokasi:row.jenis==='retur' && row.status_stok===null &&
         !row.alokasi_bin && !String(row.bin||'').trim() && missing(row.no_manifest),
       rowNumber:row.id,matchKey:String(row.revisi),kategori:row.jenis,jenis:row.jenis==='customer'?'CUSTOMER ORDER':row.jenis==='returIn'?'RETUR IN':row.jenis,
       tanggal:row.tanggal,site:row.kode_site,kodeSite:row.kode_site,namaSite:row.nama_site,branch:row.branch,regional:row.regional,
@@ -2871,12 +2875,11 @@ window.Meruya = (() => {
   let lastBinRequest;
   async function showPostedBins(request) {
     const box=document.getElementById('hasilBinRetur');
-    if (!box || !dashboardAllowed) return;
+    if (!box) return;
     lastBinRequest=request;
     box.textContent='Retur tersimpan. Memeriksa bin…';
     try {
-      const rows=unwrap(await client.from('meruya_transaksi')
-        .select('baris,sku,bin,alokasi_bin,status_stok').eq('request_id',request).eq('jenis','retur').order('baris'));
+      const rows=unwrap(await client.rpc('meruya_hasil_bin',{p_request:request}));
       if (lastBinRequest!==request) return;
       if (!rows?.length || rows.some(r=>!r.bin||!r.status_stok)) throw Error();
       const head=document.createElement('strong');
@@ -2888,17 +2891,28 @@ window.Meruya = (() => {
         box.append(line);
       }
     }catch{
-      if(lastBinRequest===request)box.textContent='Retur tersimpan. Buka Riwayat untuk memeriksa bin. Jangan kirim ulang.';
+      if(lastBinRequest===request)box.textContent='Retur tersimpan. Minta tim Meruya memeriksa bin di Riwayat. Jangan kirim ulang.';
     }
   }
   async function save(kind,payload){
     const {foto,video,...data}=payload;
     const siteCode = String(data.kodeSite ?? data.site ?? '').trim();
     if (!activeSite) throw new Error('Masuk dengan Kode Site terlebih dahulu.');
+    if (!dashboardAllowed && kind !== 'retur') throw new Error('Site ini hanya dapat mengisi Retur / EA.');
     if (dashboardAllowed && kind !== 'retur') {
-      if (!siteCode || siteCode === dashboardSite) throw new Error('Pilih site asal transaksi.');
+      const sourceId=kind==='datangBarang'?'datangSite':'inKodeSite';
+      if (!siteCode || siteCode===dashboardSite || verifiedSources.get(sourceId)!==siteCode ||
+          $(sourceId).value.trim()!==siteCode) {
+        throw new Error('Ketik kode site asal selain 2310 dan tunggu sampai nama toko terisi.');
+      }
     } else if (siteCode !== activeSite.kode_site) {
       throw new Error('Kode Site berbeda dari sesi toko.');
+    }
+    if(kind==='retur' && !dashboardAllowed){
+      const check=await client.rpc('meruya_hasil_bin',{p_request:null});
+      if(check.error) throw new Error(check.error.code==='PGRST202'
+        ? 'Pasang SQL Akses Bin Site di Supabase lalu muat ulang halaman.'
+        : check.error.message||'Gagal memeriksa akses retur.');
     }
     const files={foto,video};
     // Keep the same UUID on a retry with identical contents, including attachments.
@@ -2914,7 +2928,7 @@ window.Meruya = (() => {
     pending.set(signature,request);
     try{sessionStorage.setItem(retryKey,request);}catch(e){}
     const complete = count => {
-      if(kind==='retur' && dashboardAllowed) void showPostedBins(request);
+      if(kind==='retur') void showPostedBins(request);
       pending.delete(signature);
       try{sessionStorage.removeItem(retryKey);}catch(e){}
       return {success:true,rowsSaved:count,message:kind==='datangBarang'?'Penerimaan berhasil disimpan.':'Transaksi berhasil disimpan.'};
@@ -2970,7 +2984,7 @@ window.Meruya = (() => {
   };
   async function call(method,args){
     if(!user||!Object.hasOwn(methods,method))throw new Error('Sesi atau operasi tidak valid.');
-    if(!dashboardAllowed&&!siteMethods.has(method))throw new Error('Menu ini khusus operator.');
+    if(!dashboardAllowed&&!siteMethods.has(method))throw new Error('Site ini hanya dapat mengisi Retur / EA.');
     return methods[method](...(args||[]));
   }
   async function documentLink(path){
@@ -2987,54 +3001,92 @@ window.Meruya = (() => {
     }
   }
 
-  // Kedua formulir menyimpan kode master. Nama, branch dan regional mengikuti pilihan.
-  function sourcePicker(id, fields){
-    const input=$(id);
-    const label=document.querySelector('label[for="'+id+'"]');
-    const select=document.createElement('select');
-    select.id=id;
-    select.required=true;
-    label.textContent='Site asal transaksi';
-    select.add(new Option('Memuat daftar site…','',true,true));
-    input.replaceWith(select);
+  // Kedua formulir memeriksa kode yang diketik langsung di master site.
+  // Satu kolom dipakai bersama oleh Retur In dan Customer Order.
+  const verifiedSources = new Map();
+  function bindSourceCode(id, fields) {
+    const input=$(id), name=$(Object.keys(fields)[0]);
+    const hint=document.createElement('span');
+    hint.id=id+'Info';
+    hint.className='site-feedback';
+    hint.setAttribute('role','status');
+    hint.setAttribute('aria-live','polite');
+    input.setAttribute('aria-describedby',hint.id);
     const retry=document.createElement('button');
     retry.type='button';
-    retry.textContent='Muat ulang daftar site';
+    retry.className='site-retry';
+    retry.textContent='Coba lagi';
     retry.hidden=true;
-    select.after(retry);
-    return {select, fields, retry};
-  }
-
-  function setupSourcePickers(){
-    const pickers=[
-      sourcePicker('inKodeSite',{inNamaSite:'nama_site'}),
-      sourcePicker('datangSite',{datangNamaSite:'nama_site',datangBranch:'branch',datangRegional:'regional'})
-    ];
-    async function populate(){
-      pickers.forEach(({retry})=>{retry.hidden=true;});
-      try{
-        const rows=unwrap(await client.rpc('meruya_daftar_site_asal'));
-        if(!Array.isArray(rows)||!rows.length) throw new Error('Master site asal masih kosong.');
-        const byCode=new Map(rows.map(item=>[String(item.kode_site),item]));
-        for(const {select,fields} of pickers){
-          select.replaceChildren(new Option('Pilih site asal…','',true,true));
-          for(const [code,site] of byCode){
-            select.add(new Option(code+' · '+site.nama_site,code));
-          }
-          select.onchange=()=>{
-            const site=byCode.get(select.value);
-            for(const [id,key] of Object.entries(fields)) $(id).value=site?.[key]??'';
-          };
-        }
-      }catch(error){
-        for(const {select,retry} of pickers){
-          select.replaceChildren(new Option(error.message||'Daftar site gagal dimuat.','',true,true));
-          retry.hidden=false;
-        }
-      }
+    input.after(hint,retry);
+    let revision=0, timer;
+    const placeholder=name.placeholder;
+    function clearLookup() {
+      ++revision;
+      clearTimeout(timer);
+      verifiedSources.delete(id);
+      for(const key of Object.keys(fields)) $(key).value='';
+      input.setCustomValidity('');
+      input.removeAttribute('aria-invalid');
+      input.removeAttribute('aria-busy');
+      name.placeholder=placeholder;
+      hint.textContent='';
+      retry.hidden=true;
     }
-    pickers.forEach(({retry})=>{retry.onclick=populate;});
-    populate();
+    function invalid(message,canRetry=false){
+      input.setCustomValidity(message);
+      input.setAttribute('aria-invalid','true');
+      input.removeAttribute('aria-busy');
+      hint.textContent=message;
+      name.placeholder=placeholder;
+      retry.hidden=!canRetry;
+    }
+    function checkCode() {
+      clearLookup();
+      const code=input.value.trim();
+      if (!code) {
+        if (input.value) invalid('Ketik kode site asal.');
+        return;
+      }
+      if (code===dashboardSite) {
+        invalid('Gunakan kode toko asal selain 2310.');
+        return;
+      }
+      const current=revision;
+      const stillCurrent=()=>input.isConnected && current===revision && input.value.trim()===code;
+      name.placeholder='Mencari site…';
+      input.setCustomValidity('Tunggu sampai nama site ditemukan.');
+      input.setAttribute('aria-busy','true');
+      timer=setTimeout(async()=>{
+        if(!stillCurrent())return;
+        const deadline=setTimeout(()=>{
+          if (!stillCurrent()) return;
+          ++revision;
+          invalid('Pencarian terlalu lama. Periksa koneksi.',true);
+        },12000);
+        try {
+          const result=await methods.getSiteData(code);
+          if(!stillCurrent())return;
+          if(!result.success || !String(result.namaSite??'').trim()) {
+            invalid('Kode tidak ditemukan di master site.');
+            return;
+          }
+          for(const [field,key] of Object.entries(fields)) $(field).value=result[key]??'';
+          verifiedSources.set(id,code);
+          input.removeAttribute('aria-busy');
+          input.setCustomValidity('');
+          name.placeholder=placeholder;
+        } catch (error) {
+          if(stillCurrent()) invalid('Gagal memuat data site.',true);
+        } finally {
+          clearTimeout(deadline);
+        }
+      },250);
+    }
+    input.addEventListener('input',checkCode);
+    input.addEventListener('blur',()=>{ input.value=input.value.trim(); });
+    retry.addEventListener('click',checkCode);
+    input.form.addEventListener('reset',clearLookup);
+    if(input.value)checkCode();
   }
 
   function openSite(session,site){
@@ -3043,12 +3095,17 @@ window.Meruya = (() => {
     dashboardAllowed=site.kode_site===dashboardSite && site.dashboard===true;
     fixedFields(site,{returKodeSite:'kode_site',returNamaSite:'nama_site',returBranch:'branch',returRegional:'regional'});
     if(dashboardAllowed){
-      setupSourcePickers();
-    }else{
-      fixedFields(site,{inKodeSite:'kode_site',inNamaSite:'nama_site',datangSite:'kode_site',datangNamaSite:'nama_site',datangBranch:'branch',datangRegional:'regional'});
+      bindSourceCode('inKodeSite',{inNamaSite:'namaSite'});
+      bindSourceCode('datangSite',{datangNamaSite:'namaSite',datangBranch:'branch',datangRegional:'regional'});
+      $('petunjukDokumen').textContent='Simpan tanpa nomor untuk mengalokasikan stok. STO memindahkan stok ke In Process. Manifest mengurangi Total Qty. Lengkapi nomor kapan saja selama bulan berjalan.';
+    } else {
+      $('infoBinSite').hidden=false;
+      $('petunjukDokumen').textContent='Isi nomor yang sudah tersedia. Jika masih kosong, tim Meruya bisa melengkapinya melalui Dashboard.';
+      for(const id of ['formReturIn','formDatangBarang','tabReturOutStoManifest','formContainerStoMatch','tabCustomerOrderDone']){
+        const panel=$(id);
+        if(panel){panel.hidden=true;panel.inert=true;}
+      }
     }
-    if(!dashboardAllowed) document.querySelectorAll('#artikelListContainer .sku-bin-status').forEach(node=>node.remove());
-    else $('petunjukDokumen').textContent='Simpan tanpa nomor untuk mengalokasikan stok. STO memindahkan stok ke In Process. Manifest mengurangi Total Qty. Lengkapi nomor kapan saja selama bulan berjalan.';
     $('accessGate').hidden=true;
     document.body.classList.remove('meruya-locked');
     window.meruyaPanel.setupSiteNavigation(site,dashboardAllowed);
@@ -3175,7 +3232,7 @@ window.Meruya = (() => {
             <div class="mf-section mf-fields">
               <h2 class="mf-section-title">Informasi site</h2><div>
                 <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="returKodeSite">Kode Site</label>
-                <input type="text" id="returKodeSite" oninput="debounceFetchSite('retur')" placeholder="Masukkan Kode Site" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
+                <input type="text" id="returKodeSite" readonly placeholder="Masukkan Kode Site" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="returNamaSite">Nama Site</label>
@@ -3206,6 +3263,7 @@ window.Meruya = (() => {
                 </div>
               </div>
 
+              <p id="infoBinSite" hidden>Saat retur disimpan, stok Meruya 2310 dialokasikan untuk toko kamu.</p>
               <div id="hasilBinRetur" role="status" aria-live="polite"></div>
               <div id="artikelListContainer" class="space-y-3"></div>
 
@@ -3219,11 +3277,11 @@ window.Meruya = (() => {
             <div class="mf-section mf-fields mf-pair">
               <h2 class="mf-section-title">Dokumen pengiriman</h2><div>
                 <label for="returNoSto" class="block text-xs font-bold text-slate-700 uppercase mb-2">No. STO</label>
-                <input type="text" id="returNoSto" maxlength="100" placeholder="Masukkan No. STO (opsional)" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-300 text-xs font-semibold bg-white">
+                <input type="text" id="returNoSto" maxlength="100" placeholder="Opsional" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-300 text-xs font-semibold bg-white">
               </div>
               <div>
                 <label for="returNoManifest" class="block text-xs font-bold text-slate-700 uppercase mb-2">No. Manifest</label>
-                <input type="text" id="returNoManifest" maxlength="100" placeholder="Masukkan No. Manifest (opsional)" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-300 text-xs font-semibold bg-white">
+                <input type="text" id="returNoManifest" maxlength="100" placeholder="Opsional" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-300 text-xs font-semibold bg-white">
               </div>
               <p id="petunjukDokumen" class="md:col-span-2 text-[10px] text-slate-500">Isi langsung saat input Retur / EA. Jika belum tersedia, biarkan kosong dan lengkapi nanti melalui menu Input No. STO &amp; Manifest.</p>
             </div>
@@ -3270,8 +3328,8 @@ window.Meruya = (() => {
 <!-- Informasi Header / Site & Dokumen -->
 <div class="mf-section mf-fields">
 <h2 class="mf-section-title">Site dan dokumen</h2><div>
-<label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="inKodeSite">Kode Site</label>
-<input type="text" id="inKodeSite" oninput="debounceFetchSite('returIn')" placeholder="Masukkan Kode Site" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
+<label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="inKodeSite">Kode site asal</label>
+<input type="text" id="inKodeSite" required placeholder="Ketik kode" autocomplete="off" spellcheck="false" autocapitalize="characters" enterkeyhint="next" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
 </div>
 <div>
 <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="inNamaSite">Nama Site</label>
@@ -3279,7 +3337,7 @@ window.Meruya = (() => {
 </div>
 <div>
 <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="inNoSto">No. STO</label>
-<input type="text" id="inNoSto" placeholder="Masukkan Nomor STO" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
+<input type="text" id="inNoSto" placeholder="Nomor STO" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-xs font-semibold bg-white">
 </div>
 <div>
 <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="inInbound">Inbound</label>
@@ -3357,8 +3415,8 @@ window.Meruya = (() => {
         <input type="date" id="datangTanggal" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 text-xs font-semibold bg-white">
       </div>
       <div>
-        <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="datangSite">Site / Kode Site</label>
-        <input type="text" id="datangSite" oninput="debounceFetchSite('datang')" placeholder="Masukkan Kode Site" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 text-xs font-semibold bg-white">
+        <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="datangSite">Kode site asal</label>
+        <input type="text" id="datangSite" required placeholder="Ketik kode" autocomplete="off" spellcheck="false" autocapitalize="characters" enterkeyhint="next" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 text-xs font-semibold bg-white">
       </div>
       <div>
         <label class="block text-xs font-bold text-slate-600 uppercase mb-2" for="datangNamaSite">Nama Site</label>
@@ -3557,7 +3615,7 @@ window.Meruya = (() => {
         </div>
 
         <div class="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs leading-6 text-blue-800">
-          Isi STO, centang barisnya, lalu simpan. Manifest boleh menyusul. Untuk retur lama 2310, pilih <b>Alokasikan stok</b> hanya jika stoknya belum pernah dipotong. Nomor yang sudah tersimpan tidak akan ditimpa.
+          Isi STO, centang barisnya, lalu simpan. Manifest boleh menyusul. Untuk retur lama dari site mana pun, pilih <b>Alokasikan stok</b> hanya jika stoknya belum pernah dipotong. Nomor yang sudah tersimpan tidak akan ditimpa.
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 md:p-5">
@@ -3921,8 +3979,6 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 button[disabled]{cursor:default}
 svg{display:block;flex:none}
 [hidden]{display:none!important}
-.site-form-chooser{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:8px 0 16px;font-size:.9rem;font-weight:650;color:#543444}
-.site-form-chooser select{border:1px solid #d8c7c9;border-radius:12px;padding:.55rem .8rem;background:#fff9f4;color:inherit;font:inherit;max-width:100%}
 .stage{min-height:100svh;padding:clamp(12px,2.2vw,34px);background:
 radial-gradient(ellipse at 2% 4%,#675057 0%,transparent 33%),radial-gradient(ellipse at 78% 4%,#9f7064 1%,transparent 35%),radial-gradient(ellipse at 100% 24%,#f9e6d7 2%,transparent 41%),radial-gradient(ellipse at 28% 95%,#bb8e76 2%,transparent 38%),linear-gradient(130deg,#dac5b5 5%,#bd9a91 42%,#d5afb1 62%,#f2dfce 95%);background-attachment:fixed}
 .shell{display:grid;grid-template-columns:200px minmax(0,1fr);gap:13px;max-width:1620px;margin:auto;align-items:start}
@@ -4299,8 +4355,6 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     const operation=operations[state.page];
     const inOperation=Boolean(operation);
     const siteMode=window.Meruya.siteMode;
-    const chooser=q('#siteFormChoice');
-    if(chooser)chooser.value=state.page;
     q('.top-right').hidden=state.page!=='dashboard';
     q('.top').classList.toggle('operation-heading',inOperation);
     q('.top .texture').toggleAttribute('hidden',!inOperation);
@@ -4336,7 +4390,7 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
     sheet.querySelector('.sheet-close').focus({preventScroll:true});
   }
 
-  const inputRoutes = formNav.filter(([key]) => operations[key]?.category !== undefined);
+  const siteRoute = 'form-retur';
   function setupSiteNavigation(site, dashboardAllowed) {
     root.querySelectorAll('.account').forEach(account => {
       account.querySelector('b').textContent = site.nama_site;
@@ -4347,27 +4401,18 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
       window.loadDashboardData();
       return;
     }
-    const routes = new Set(inputRoutes.map(([key]) => key));
-    root.querySelectorAll('.nav').forEach(button => { button.hidden = !routes.has(button.dataset.go); });
+    // Menu HP dan desktop mengikuti akses yang sama.
+    root.querySelectorAll('.nav').forEach(button => { button.hidden = button.dataset.go !== siteRoute; });
     root.querySelectorAll('.side-label').forEach(label => {
       if (label.textContent === 'Workspace') label.hidden = true;
     });
-    const chooser = document.createElement('label');
-    chooser.className = 'site-form-chooser';
-    chooser.textContent = 'Pilih formulir';
-    const select = document.createElement('select');
-    select.id = 'siteFormChoice';
-    for (const [key,,title] of inputRoutes) select.add(new Option(title,key));
-    select.addEventListener('change', () => go(select.value));
-    chooser.append(select);
-    q('#operational').before(chooser);
     state.ready = true;
     q('#view').replaceChildren();
-    go(inputRoutes[0][0]);
+    go(siteRoute);
   }
   function go(key,category='all'){
     menu(false);
-    if(window.Meruya.siteMode && !inputRoutes.some(([route])=>route===key)) return;
+    if(window.Meruya.siteMode && key!==siteRoute) return;
     const wasOperation=Boolean(operations[state.page]);
     const operation=operations[key];
     state.page=pages[key]?key:'dashboard';
@@ -4853,8 +4898,6 @@ h3{font-size:18px;letter-spacing:-.035em;font-weight:680}.meta{margin-top:2px}.t
   // ==========================================
   // STATE
   // ==========================================
-  const siteTimers = new Map();
-  const siteRequestIds = new Map();
   let chartEksInstance = null;
   let chartKetInstance = null;
   let chartReturInKeperluanInstance = null;
@@ -5187,82 +5230,6 @@ function renderDashboardReturIn(records) {
 }
 
   // ==========================================
-  // SITE LOOKUP
-  // ==========================================
-  function debounceFetchSite(prefix) {
-    const isReturIn = prefix === "returIn" || prefix === "in";
-
-    const inputId = prefix === "retur"
-      ? "returKodeSite"
-      : isReturIn ? "inKodeSite" : prefix === "datang" ? "datangSite" : "custKodeSite";
-
-    const nameId = prefix === "retur"
-      ? "returNamaSite"
-      : isReturIn ? "inNamaSite" : prefix === "datang" ? "datangNamaSite" : "custNamaSite";
-
-    const branchId = prefix === "retur"
-      ? "returBranch"
-      : isReturIn ? "inBranch" : prefix === "datang" ? "datangBranch" : null;
-
-    const regionalId = prefix === "retur"
-      ? "returRegional"
-      : isReturIn ? "inRegional" : prefix === "datang" ? "datangRegional" : null;
-
-    const elem = byId(inputId);
-    if (!elem) return;
-
-    const kode = elem.value.trim();
-    const requestId = (siteRequestIds.get(prefix) || 0) + 1;
-    siteRequestIds.set(prefix, requestId);
-
-    const previousTimer = siteTimers.get(prefix);
-    if (previousTimer) clearTimeout(previousTimer);
-
-    const setSiteFields = function(name, branch, regional) {
-      const nameEl = byId(nameId);
-      if (nameEl) nameEl.value = name;
-      if (branchId && byId(branchId)) byId(branchId).value = branch;
-      if (regionalId && byId(regionalId)) byId(regionalId).value = regional;
-    };
-
-    if (!kode) {
-      setSiteFields("", "", "");
-      siteTimers.delete(prefix);
-      return;
-    }
-
-    setSiteFields("Mencari...", branchId ? "..." : "", regionalId ? "..." : "");
-
-    const timer = setTimeout(function() {
-      runServer(
-        "getSiteData",
-        [kode],
-        function(res) {
-          // Respons hanya boleh mengisi form yang masih memiliki input dan request yang sama.
-          if (!elem.isConnected ||
-              elem.value.trim() !== kode ||
-              siteRequestIds.get(prefix) !== requestId) return;
-
-          if (res && res.success) {
-            setSiteFields(res.namaSite || "", res.branch || "-", res.regional || "-");
-          } else {
-            setSiteFields("Site Tidak Ditemukan", "-", "-");
-          }
-        },
-        function(err) {
-          if (!elem.isConnected ||
-              elem.value.trim() !== kode ||
-              siteRequestIds.get(prefix) !== requestId) return;
-          setSiteFields("Gagal Memuat", "-", "-");
-          console.error(err);
-        }
-      );
-    }, 120);
-
-    siteTimers.set(prefix, timer);
-  }
-
-  // ==========================================
   // RETUR OUT - ITEM
   // ==========================================
   const binStatusMarkup = `
@@ -5308,8 +5275,7 @@ function renderDashboardReturIn(records) {
       </div>
     `;
 
-    if(!byId('returKodeSite')?.value || byId('returKodeSite').value==='2310')
-      row.insertAdjacentHTML("beforeend", binStatusMarkup);
+    row.insertAdjacentHTML("beforeend", binStatusMarkup);
     container.appendChild(row);
   }
 
@@ -5354,7 +5320,11 @@ function renderDashboardReturIn(records) {
         label('Pasang pembaruan SQL stok 2310 terlebih dahulu.','bin-kurang');continue;
       }
       const total=pool.reduce((sum,b)=>sum+b.left,0);
-      if(!total){label('Tidak ada stok tersedia di bin Warehouse atau Area.','bin-kurang');continue;}
+      if(!total){
+        label('Tidak ada stok tersedia di bin Warehouse atau Area.','bin-kurang');
+        for(const b of pool) label([b.zone,b.bin,b.status||'Status belum diisi'].filter(Boolean).join(' · '));
+        continue;
+      }
       const qty=Number(row.querySelector('[name="qty[]"]')?.value);
       if(!Number.isSafeInteger(qty)||qty<=0){label('Isi jumlah pcs yang valid.','bin-kurang');continue;}
       label('Tersedia '+total+' pcs');
@@ -5409,7 +5379,7 @@ function renderDashboardReturIn(records) {
       }, error => {
         if (isCurrent()) name.placeholder = error.message || 'Artikel gagal dimuat';
       });
-      if (!bins || window.Meruya.siteMode) return;
+      if (!bins) return;
       runServer('getBinStatus', [sku], result => {
         if(!isCurrent())return;
         binData.set(row,Array.isArray(result)?result:[]);
@@ -5832,7 +5802,7 @@ function renderDashboardReturIn(records) {
 
     const btn = byId("btnSubmitRetur");
     if (btn?.disabled) return;
-    if (byId('returKodeSite')?.value==='2310' && isStoInboundClientMissing(byId('returNoSto')?.value)
+    if (isStoInboundClientMissing(byId('returNoSto')?.value)
         && !isStoInboundClientMissing(byId('returNoManifest')?.value)) {
       alert('Isi No. STO sebelum No. Manifest.');
       byId('returNoSto')?.focus();
@@ -6356,7 +6326,7 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
       [...(daftar?.querySelectorAll('input[type="text"]')||[])].some(el=>el.value!==el.defaultValue)){
       alert('Selesaikan atau batalkan perubahan nomor sebelum mengalokasikan retur lama.');return;
     }
-    if(!confirm('Retur lama #'+item.rowNumber+' · SKU '+item.noSku+' · '+item.qty+' pcs.\n\nStok Available 2310 akan berkurang dan masuk '+stage+' sesuai bin yang tersedia sekarang. Lanjutkan hanya jika belum pernah dipotong atau dialokasikan.'))return;
+    if(!confirm('Retur lama #'+item.rowNumber+' · Site '+item.kodeSite+' · SKU '+item.noSku+' · '+item.qty+' pcs.\n\nStok Available 2310 akan berkurang dan masuk '+stage+' sesuai bin yang tersedia sekarang. Lanjutkan hanya jika belum pernah dipotong atau dialokasikan.'))return;
     button.disabled=true;
     try{
       const bin=await window.Meruya.call('alokasiLama',[item.rowNumber,item.matchKey]);
@@ -6392,7 +6362,7 @@ Sistem akan mengisi hanya kolom G (No. STO) dan H (Inbound) yang masih kosong / 
         <td>${safeText(item.branch || '-')}</td>
         <td>${safeText(item.noSku || '-')}</td>
         <td style="white-space:normal;min-width:230px;max-width:340px;">${safeText(item.skuName || '-')}
-          ${item.kodeSite==='2310'?'<div style="color:#70304c;font-weight:600;margin-top:5px">'+safeText([item.rincianBin,item.statusStok||'Stok belum dikelola'].filter(Boolean).join(' · '))+'</div>':''}
+          ${item.rincianBin?'<div style="color:#70304c;font-weight:600;margin-top:5px">'+safeText([item.rincianBin,item.statusStok||'Stok belum dikelola'].filter(Boolean).join(' · '))+'</div>':''}
           ${item.bisaAlokasi?`<button type="button" style="padding:5px 9px;margin-top:6px;background:#79324d;color:white;border-radius:9px" onclick="alokasiReturLama(${index},this)">Alokasikan stok</button>`:''}
         </td>
         <td class="num">${safeText(item.qty || 0)}</td>
